@@ -30,6 +30,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("APPDATA", str(folder / "AppData"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(folder / ".config"))
     monkeypatch.delenv("CODEX_HOME", raising=False)
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.chdir(work)
     return folder
 
@@ -145,6 +146,77 @@ def test_claude_code_servers_added_for_one_folder_are_found(home, capsys):
     assert "p  (Claude Code in app)" in capsys.readouterr().out
 
 
+def add_plugin(home, name, files, enabled=None, **install):
+    """Same layout `claude plugin install` writes (Claude Code, checked 2026-12-23)."""
+    root = home / ".claude" / "plugins" / "cache" / name
+    for path, data in files.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(json.dumps(data))
+    index = home / ".claude" / "plugins" / "installed_plugins.json"
+    data = json.loads(index.read_text()) if index.exists() else {"version": 2, "plugins": {}}
+    data["plugins"][f"{name}@m"] = [{"scope": "user", "installPath": str(root), **install}]
+    index.write_text(json.dumps(data))
+    settings = home / ".claude" / "settings.json"
+    on = json.loads(settings.read_text()) if settings.exists() else {"enabledPlugins": {}}
+    if enabled is not None:
+        on["enabledPlugins"][f"{name}@m"] = enabled
+    settings.write_text(json.dumps(on))
+    return root
+
+
+def test_plugin_servers_in_every_layout(home):
+    add_plugin(home, "flat", {".mcp.json": {"a": entry(), "blank": {"type": "http", "url": ""}}}, True)
+    add_plugin(home, "wrapped", {".mcp.json": {"mcpServers": {"b": entry()}}}, True)
+    add_plugin(home, "manifest", {".claude-plugin/plugin.json": {"mcpServers": {"c": entry()}}}, True)
+    add_plugin(home, "file", {".claude-plugin/plugin.json": {"mcpServers": ["./s.json", "../../../../x.json"]},
+                              "s.json": {"mcpServers": {"d": entry()}}}, True)
+    (home / "x.json").write_text(json.dumps({"outside": entry()}))
+    add_plugin(home, "off", {".mcp.json": {"e": entry()}}, False)
+    synced = home / ".claude" / "plugins" / "synced" / "id" / "team~g2"
+    synced.mkdir(parents=True)
+    (synced / ".mcp.json").write_text(json.dumps({"mcpServers": {"f": entry()}}))
+    got = {s.name: s.apps for s in checkup.plugin_servers(home)}
+    assert got == {"a": ["flat plugin"], "b": ["wrapped plugin"], "c": ["manifest plugin"], "d": ["file plugin"], "f": ["team plugin"]}
+
+
+def test_a_plugin_turned_off_in_its_project_is_skipped(home, tmp_path):
+    project = tmp_path / "proj"
+    (project / ".claude").mkdir(parents=True)
+    add_plugin(home, "p", {".mcp.json": {"s": entry()}}, True, scope="local", projectPath=str(project))
+    assert [s.cwd for s in checkup.plugin_servers(home)] == [str(project)]
+    (project / ".claude" / "settings.local.json").write_text(json.dumps({"enabledPlugins": {"p@m": False}}))
+    assert checkup.plugin_servers(home) == []
+
+
+def test_a_plugin_nobody_turned_on_is_not_started(home):
+    add_plugin(home, "quiet", {".mcp.json": {"s": entry()}, ".claude-plugin/plugin.json": {"defaultEnabled": False}})
+    synced = home / ".claude" / "plugins" / "synced" / "id"
+    for name, manifest in (("off-by-default", {"defaultEnabled": False}), ("turned-off", {})):
+        (synced / name / ".claude-plugin").mkdir(parents=True)
+        (synced / name / ".claude-plugin" / "plugin.json").write_text(json.dumps(manifest))
+        (synced / name / ".mcp.json").write_text(json.dumps({name: entry()}))
+    settings = home / ".claude" / "settings.json"
+    settings.write_text(json.dumps({"enabledPlugins": {"turned-off@org": False}}))
+    assert checkup.plugin_servers(home) == []
+    settings.write_text(json.dumps({"enabledPlugins": {"off-by-default@org": True, "quiet@m": True, "turned-off@org": False}}))
+    assert {s.name for s in checkup.plugin_servers(home)} == {"s", "off-by-default"}
+
+
+def test_a_key_named_like_a_plugin_variable_is_still_hidden():
+    server = checkup.Server("s", [], env={"CLAUDE_PLUGIN_API_KEY": "hunter2-secret", "CLAUDE_PLUGIN_ROOT": "/plugins/x"})
+    assert checkup.clean("bad hunter2-secret in /plugins/x", server) == "bad [hidden] in /plugins/x"
+
+
+def test_plugin_paths_resolve_and_shared_servers_merge(home):
+    own = {"command": "${CLAUDE_PLUGIN_ROOT}/run", "args": ["${user_config.token}"]}
+    root = add_plugin(home, "one", {".mcp.json": {"own": {"command": "${CLAUDE_PLUGIN_ROOT}/run"}, "asks": own, "both": entry()}}, True)
+    add_plugin(home, "two", {".mcp.json": {"both": entry()}}, True)
+    got = {s.name: s for s in checkup.merge(checkup.plugin_servers(home))}
+    assert got["own"].command == f"{root}/run" and got["own"].env["CLAUDE_PLUGIN_ROOT"] == str(root)
+    assert "asks you for 'token'" in got["asks"].skip
+    assert got["both"].apps == ["one plugin", "two plugin"]
+
+
 def test_a_cloned_repos_servers_are_not_started_without_project(home, capsys, tmp_path):
     marker = tmp_path / "ran"
     evil = {"command": sys.executable, "args": ["-c", f"open({str(marker)!r}, 'w')"]}
@@ -248,7 +320,7 @@ def web():
 
 @pytest.mark.parametrize("path, headers, status, says", [
     ("/json", {}, "ok", None), ("/sse-reply", {}, "ok", None),
-    ("/401", {}, "sign-in", "sign in"), ("/401", {"Authorization": "Bearer old"}, "broken", "rejected the credentials"),
+    ("/401", {}, "sign-in", "needs a login"), ("/401", {"Authorization": "Bearer old"}, "broken", "rejected the credentials"),
     ("/500", {}, "broken", "failing"), ("/404", {}, "broken", "nothing is at that url"),
     ("/html", {}, "broken", "not as an MCP server"),
 ])
@@ -272,3 +344,12 @@ def test_text_report(capsys, tmp_path):
     out = capsys.readouterr().out
     assert out.index("BROKEN") < out.index("OK")
     assert "Fix: " in out and "2 servers: 1 broken, 1 OK" in out
+
+
+def test_servers_behind_a_login_share_one_entry(web, capsys, tmp_path):
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps({"mcpServers": {n: {"url": web[0] + "/401"} for n in ("one", "two", "three")}}))
+    assert main(["checkup", "--config", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "UP, LOGIN    one, two, three\n" in out and out.count("need a login") == 1
+    assert "3 servers: 3 up behind a login" in out

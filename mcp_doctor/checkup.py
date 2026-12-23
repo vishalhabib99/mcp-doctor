@@ -24,6 +24,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import textwrap
 import threading
 import time
 import urllib.error
@@ -88,7 +89,7 @@ def user_configs(home: Path) -> list[tuple[str, Path]]:
     else:
         app_data = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
     return [
-        ("Claude Code", home / ".claude.json"),
+        ("Claude Code", Path(os.environ.get("CLAUDE_CONFIG_DIR") or home) / ".claude.json"),
         ("Claude Desktop", app_data / "Claude" / "claude_desktop_config.json"),
         ("Cursor", home / ".cursor" / "mcp.json"),
         ("VS Code", app_data / "Code" / "User" / "mcp.json"),
@@ -130,9 +131,11 @@ class _Unset(Exception):
     pass
 
 
-def _expand(value: str, cwd: str | None, own: dict | None = None) -> str:
+def _expand(value: str, cwd: str | None, own: dict | None = None, given: dict | None = None) -> str:
     def sub(m):
         name, default = m["name"], m["default"]
+        if given and name in given:
+            return given[name]
         if own and name in own:  # set by this entry's own env, so the program expands it
             return m[0]
         if name == "userHome":
@@ -141,6 +144,8 @@ def _expand(value: str, cwd: str | None, own: dict | None = None) -> str:
             return cwd
         if name.startswith("input:"):
             raise _Unset(f"the app asks you for '{name[6:]}' when it starts this server")
+        if name.startswith("user_config."):
+            raise _Unset(f"the plugin asks you for '{name[12:]}' when you turn it on")
         name = name[4:] if name.startswith("env:") else name
         found = os.environ.get(name)
         if found is None or (found == "" and default is not None):
@@ -158,7 +163,11 @@ def _str_map(value) -> dict[str, str]:
     return {str(k): str(v) for k, v in value.items() if v is not None}
 
 
-def _parse_server(name: str, app: str, raw, cwd: str | None) -> Server:
+def _parse_server(name: str, app: str, raw, cwd: str | None, given: dict | None = None) -> Server:
+    """`given` holds the variables a plugin's servers get from Claude Code."""
+    def expand(value: str, own: dict | None = None) -> str:
+        return _expand(value, cwd, own, given)
+
     server = Server(name=name, apps=[app])
     if not isinstance(raw, dict):
         server.skip = "its config entry isn't an object"
@@ -170,19 +179,19 @@ def _parse_server(name: str, app: str, raw, cwd: str | None) -> Server:
         raw_args = raw.get("args")
         url = raw.get("url") or raw.get("httpUrl") or raw.get("serverUrl")
         if raw.get("command"):
-            server.command = os.path.expanduser(_expand(str(raw["command"]), cwd))
-            server.args = [_expand(str(a), cwd, _str_map(raw.get("env"))) for a in raw_args] if isinstance(raw_args, list) else []
-            server.env = {k: _expand(v, cwd) for k, v in _str_map(raw.get("env")).items()}
-            server.cwd = _expand(str(raw["cwd"]), cwd) if raw.get("cwd") else cwd
+            server.command = os.path.expanduser(expand(str(raw["command"])))
+            server.args = [expand(str(a), _str_map(raw.get("env"))) for a in raw_args] if isinstance(raw_args, list) else []
+            server.env = {**(given or {}), **{k: expand(v) for k, v in _str_map(raw.get("env")).items()}}
+            server.cwd = expand(str(raw["cwd"])) if raw.get("cwd") else cwd
             _unwrap_mcp_remote(server)
         elif url:
-            server.url = _expand(str(url), cwd)
+            server.url = expand(str(url))
             headers = {**_str_map(raw.get("headers")), **_str_map(raw.get("http_headers"))}
             for header, var in _str_map(raw.get("env_http_headers")).items():
                 headers[header] = "${" + var + "}"
             if raw.get("bearer_token_env_var"):
                 headers["Authorization"] = "Bearer ${" + str(raw["bearer_token_env_var"]) + "}"
-            server.headers = {k: _expand(v, cwd) for k, v in headers.items()}
+            server.headers = {k: expand(v) for k, v in headers.items()}
             server.sse = raw.get("type") == "sse"
         else:
             server.skip = "its config entry has no command or url"
@@ -228,6 +237,81 @@ def read_servers(app: str, path: Path, cwd: str | None = None) -> list[Server]:
     return found
 
 
+def _read_optional(path: Path) -> dict:
+    try:
+        return _load(path)
+    except (OSError, ValueError):
+        return {}
+
+
+def _plugin_entries(root: Path) -> dict:
+    """A plugin lists servers in .mcp.json, with or without the mcpServers wrapper, or in
+    its manifest, as an object, a path to a file, or a list of either."""
+    entries: dict = {}
+
+    def add(source, depth=0):
+        if isinstance(source, list) and depth == 0:
+            for item in source:
+                add(item, 1)
+        elif isinstance(source, str):
+            path = (root / source.replace("${CLAUDE_PLUGIN_ROOT}", ".")).resolve()
+            if root.resolve() in path.parents:
+                add(_read_optional(path), 1)
+        elif isinstance(source, dict):
+            wrapped = source.get("mcpServers")
+            entries.update(wrapped if isinstance(wrapped, dict) else source)
+
+    add(_read_optional(root / ".mcp.json"))
+    add(_read_optional(root / ".claude-plugin" / "plugin.json").get("mcpServers"))
+    return entries
+
+
+def plugin_servers(home: Path) -> list[Server]:
+    """Servers that come with the Claude Code plugins installed here and turned on."""
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
+    plugins: list[tuple[str, Path, str | None]] = []
+    installed = _read_optional(config / "plugins" / "installed_plugins.json").get("plugins")
+    for plugin, installs in (installed.items() if isinstance(installed, dict) else ()):
+        for install in installs if isinstance(installs, list) else ():
+            if not isinstance(install, dict) or not install.get("installPath"):
+                continue
+            project = install.get("projectPath")
+            settings = [config / "settings.json"]
+            if project:
+                settings += [Path(project) / ".claude" / n for n in ("settings.json", "settings.local.json")]
+            state = None
+            for path in settings:  # the most specific file that mentions the plugin wins
+                enabled = _read_optional(path).get("enabledPlugins")
+                if isinstance(enabled, dict) and plugin in enabled:
+                    state = enabled[plugin]
+            # Installing writes `true` here. No entry can mean a plugin that is off by default,
+            # so only an explicit yes counts.
+            if state is True:
+                plugins.append((plugin, Path(install["installPath"]), project))
+    # Plugins turned on in a claude.ai account are copied here.
+    choices = _read_optional(config / "settings.json").get("enabledPlugins")
+    choices = choices if isinstance(choices, dict) else {}
+    for root in sorted((config / "plugins" / "synced").glob("*/*/")):
+        name = re.sub(r"~g\d+$", "", root.name)
+        chosen = [on for plugin, on in choices.items() if plugin.split("@")[0] == name]
+        by_default = _read_optional(root / ".claude-plugin" / "plugin.json").get("defaultEnabled") is not False
+        if False not in chosen and (by_default or True in chosen):
+            plugins.append((name, root, None))
+    found = []
+    for plugin, root, project in plugins:
+        given = {"CLAUDE_PLUGIN_ROOT": str(root),
+                 "CLAUDE_PLUGIN_DATA": str(config / "plugins" / "data" / re.sub(r"[^\w-]", "-", plugin))}
+        for name, raw in _plugin_entries(root).items():
+            # Some plugins ship blank entries for services the user connects elsewhere.
+            if isinstance(raw, dict) and any(raw.get(k) for k in ("command", "url", "httpUrl", "serverUrl")):
+                server = _parse_server(str(name), f"{plugin.split('@')[0]} plugin", raw, project, given)
+                if server.command and not any("CLAUDE_PLUGIN" in str(v) for v in (raw.get("command"), raw.get("args"), raw.get("env"))):
+                    # It doesn't use the plugin's own folder, so two plugins can share one start.
+                    server.env = {k: v for k, v in server.env.items() if k not in given}
+                found.append(server)
+    return found
+
+
 def merge(servers: list[Server]) -> list[Server]:
     """The same server set up in two apps is started once."""
     merged: dict = {}
@@ -250,7 +334,8 @@ _TOKENS = re.compile(
 
 
 def clean(text: str, server: Server) -> str:
-    secrets = [v for v in (*server.env.values(), *server.headers.values()) if len(v) >= 4]
+    secrets = [v for v in (
+        *(v for k, v in server.env.items() if k not in ("CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA")), *server.headers.values()) if len(v) >= 4]
     secrets += [v.split(None, 1)[1] for v in server.headers.values() if len(v.split(None, 1)) == 2]
     for flag, value in zip(server.args, server.args[1:]):
         if re.match(r"-.*(key|token|secret|password|auth|credential)", flag, re.I) and len(value) >= 4:
@@ -533,7 +618,7 @@ class HttpLink:
         if code in (401, 403):
             if any(re.search(r"auth|key|token", h, re.I) for h in self.server.headers):
                 return Failure(BROKEN, f"it rejected the credentials in your config (HTTP {code})", "replace the key or token")
-            return Failure(SIGN_IN, "it's up and asks you to sign in, which your app handles")
+            return Failure(SIGN_IN, "it's up and needs a login, which checkup can't see; your app shows if you're signed in")
         if 300 <= code < 400:
             return Failure(BROKEN, f"the url redirects somewhere else (HTTP {code})", "update the url in the config")
         if code == 405 or (code == 404 and self.server.url.rstrip("/").endswith("/sse")):
@@ -666,7 +751,7 @@ def _result(reply: dict, method: str, server: Server) -> dict:
 
 # --- output ------------------------------------------------------------------------
 
-_LABEL = {BROKEN: "BROKEN", WARN: "WARNING", SIGN_IN: "SIGN IN", SKIPPED: "NOT CHECKED", OK: "OK"}
+_LABEL = {BROKEN: "BROKEN", WARN: "WARNING", SIGN_IN: "UP, LOGIN", SKIPPED: "NOT CHECKED", OK: "OK"}
 _COLOR = {BROKEN: "31", WARN: "33", SIGN_IN: "36", SKIPPED: "2", OK: "32"}
 
 
@@ -676,10 +761,21 @@ def _count(n: int, noun: str) -> str:
 
 def render(results: list[Result], color: bool) -> str:
     out = []
+
+    def tag(status: str) -> str:
+        text = f"{_LABEL[status]:<11}"
+        return f"\x1b[{_COLOR[status]}m{text}\x1b[0m" if color else text
+
+    logins = [r for r in results if r.status == SIGN_IN]
     for r in sorted(results, key=lambda r: ORDER.index(r.status)):
-        label = f"{_LABEL[r.status]:<11}"
-        if color:
-            label = f"\x1b[{_COLOR[r.status]}m{label}\x1b[0m"
+        if r.status == SIGN_IN and len(logins) > 1:  # one line for all of them, they say the same thing
+            if r is logins[0]:
+                names = list(dict.fromkeys(clean(r.server.name, r.server) for r in logins))
+                out += textwrap.wrap(", ".join(names), 78, initial_indent=f"{tag(SIGN_IN)}  ", subsequent_indent=" " * 13,
+                                     break_long_words=False, break_on_hyphens=False)
+                out.append(f"{'':13}These are up and need a login, which checkup can't see. Your app shows if you're signed in.")
+            continue
+        label = tag(r.status)
         facts = [", ".join(r.server.apps)]
         if r.tools is not None:
             facts += [_count(r.tools, "tool"), f"~{r.tokens:,} tokens", f"{r.seconds:.1f}s to start"]
@@ -689,7 +785,7 @@ def render(results: list[Result], color: bool) -> str:
             if fix:
                 out.append(f"{'':13}Fix: {fix}")
     counts = Counter(r.status for r in results)
-    words = {BROKEN: "broken", WARN: "with warnings", SIGN_IN: "waiting for sign-in", SKIPPED: "not checked", OK: "OK"}
+    words = {BROKEN: "broken", WARN: "with warnings", SIGN_IN: "up behind a login", SKIPPED: "not checked", OK: "OK"}
     out += ["", f"{_count(len(results), 'server')}: " + ", ".join(f"{counts[s]} {words[s]}" for s in ORDER if counts[s])]
     tokens = sum(r.tokens or 0 for r in results)
     if tokens:
@@ -710,7 +806,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="mcp-doctor checkup",
         description="Check the MCP servers installed in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, "
-        "Gemini CLI and Codex. Starts each one the way the app does, lists its tools, and says what's broken and "
+        "Gemini CLI and Codex, and in Claude Code plugins. Starts each one the way the app does, lists its tools, and says what's broken and "
         "how to fix it. Never calls a tool. Exits 1 if a server is broken.",
     )
     parser.add_argument("names", nargs="*", metavar="NAME", help="check only these servers (default: all)")
@@ -762,6 +858,8 @@ def main(argv: list[str] | None = None) -> int:
     known = {path.resolve() for _, path, _ in sources}
     here = [s for s in here if s[1].resolve() not in known]
     servers, unreadable = read(sources)
+    if not args.config:
+        servers += plugin_servers(Path.home())
     local, local_unreadable = read(here)
     unreadable = unreadable or local_unreadable
     if args.project:

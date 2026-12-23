@@ -1,0 +1,15 @@
+BROKEN       brave-search  (mcp.json)
+             it needs a setting it didn't get: Error: BRAVE_API_KEY environment variable is required
+             Fix: set BRAVE_API_KEY in this server's `env` in the config
+BROKEN       notes  (mcp.json)
+             it was written for mcp 1.x but got mcp 2.x, so it crashes on start
+             Fix: add `"--with", "mcp<2"` to the start of `args`, and tell the maintainer
+WARNING      weather  (mcp.json · 1 tool · ~140 tokens · 0.2s to start)
+             calls can fail in get_forecast(units): the default is null, but null isn't an allowed value
+             Fix: tell the maintainer to type it `T | None`; `mcp-doctor --fix` on the server's code does it
+UP, LOGIN    linear, notion
+             These are up and need a login, which checkup can't see. Your app shows if you're signed in.
+OK           playwright  (mcp.json · 25 tools · ~4,990 tokens · 0.4s to start)
+
+6 servers: 2 broken, 1 with warnings, 2 up behind a login, 1 OK
+Tool definitions add up to about 5,130 tokens an agent may load before you type anything.
