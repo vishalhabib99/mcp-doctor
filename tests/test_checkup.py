@@ -370,3 +370,9 @@ def test_the_cause_comes_from_the_right_line(stderr, problem, fix):
     # Shapes seen when running 100 popular servers, 2026-12-23
     f = checkup.explain_stderr(stderr, checkup.Server("s", [], command="uvx"), "it exits before answering")
     assert problem in f.problem and fix in f.fix
+
+
+def test_a_servers_own_missing_attribute_is_not_blamed_on_mcp():
+    f = checkup.explain_stderr("AttributeError: 'Server' object has no attribute 'my_method'",
+                               checkup.Server("s", [], command="uvx"), "it exits before answering")
+    assert "mcp 1.x" not in f.problem and "my_method" in f.problem
