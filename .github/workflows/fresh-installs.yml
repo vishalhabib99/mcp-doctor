@@ -1,0 +1,29 @@
+name: Fresh installs
+
+# Runs other people's packages. Keep this workflow read-only and without secrets;
+# the job that publishes the site only gets the results file.
+on:
+  workflow_call: {}
+  pull_request:
+    paths: ["leaderboard/fresh-installs/**", ".github/workflows/fresh-installs.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e . uv
+      - run: python leaderboard/fresh-installs/run.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fresh-installs
+          path: leaderboard/fresh-installs/data.json

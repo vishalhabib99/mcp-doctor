@@ -29,6 +29,7 @@ An agent is only as reliable as the tools it calls, and most MCP servers ship un
 ## Try it in 30 seconds
 
 - **Check the servers you already use:** `uvx mcp-server-lint checkup` ([details](#checkup))
+- **See which popular servers fail today:** [fresh-install results for the 50 most-downloaded Python MCP servers](https://vishalhabib99.github.io/mcp-doctor/fresh-installs/), rechecked weekly
 - **In your browser:** [check any MCP server](https://vishalhabib99.github.io/mcp-doctor/check/). Paste a GitHub repo, npm or PyPI name and get both grades in seconds. The real mcp-doctor runs in your browser (Pyodide); nothing is uploaded or run.
 - **No install, as a GitHub issue:** [open a scan request](https://github.com/vishalhabib99/mcp-doctor/issues/new?template=scan-request.yml) with your server's GitHub URL. A bot replies with the report in a few minutes. It reads the code only and never runs it. Security findings are posted as counts only, since the issue is public.
 - **CLI:** `pip install mcp-server-lint`, then `mcp-doctor path/to/your/server`

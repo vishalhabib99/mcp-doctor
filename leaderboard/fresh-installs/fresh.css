@@ -1,0 +1,11 @@
+.page-header h1 { max-width: 760px; margin-inline: auto; line-height: 1.15; text-wrap: balance; }
+.dots { display: grid; grid-template-columns: repeat(auto-fit, 26px); justify-content: center; gap: 6px; max-width: 800px; margin: 28px auto 12px; }
+.dots i { height: 26px; border-radius: 4px; background: var(--grade-a); }
+.dots .fails { background: var(--grade-f); }
+.dots .unsettled { background: none; border: 2px solid var(--border); }
+.legend { margin: 0; color: var(--text-dim); }
+.fail { border-top: 1px solid var(--border); padding: 14px 0; }
+.fail h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.fail p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.fail .meta, .names { color: var(--text-dim); }
+.fail .meta { font-size: 0.9rem; }
