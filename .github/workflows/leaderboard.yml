@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # download this run's fresh-install results
   issues: write # read: opted-in scan requests join the leaderboard; write: tool-count alarm issue
   pages: write
   id-token: write
@@ -18,7 +19,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  fresh-installs:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/fresh-installs.yml
+
   scan-and-deploy:
+    needs: fresh-installs
+    if: ${{ !cancelled() }} # a failed check keeps last week's results; the site still deploys
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -36,6 +44,19 @@ jobs:
         run: python leaderboard/scan.py
       - name: Stage mcp-doctor for the in-browser check (/check/)
         run: python leaderboard/check/build.py
+      - name: Add the fresh-install results, or keep the live ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out=leaderboard/fresh-installs/data.json
+          new="$RUNNER_TEMP/fresh"
+          gh run download "$GITHUB_RUN_ID" --name fresh-installs --dir "$new" || true
+          if python -c "import json,sys; assert json.load(open(sys.argv[1]))['servers']" "$new/data.json"; then
+            cp "$new/data.json" "$out"
+          else
+            echo "::warning::No new fresh-install results; keeping the live ones."
+            curl -sf https://vishalhabib99.github.io/mcp-doctor/fresh-installs/data.json -o "$out" || true
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

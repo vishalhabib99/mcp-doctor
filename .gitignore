@@ -8,6 +8,7 @@ dist/
 .pytest_cache/
 .DS_Store
 leaderboard/data.json
+leaderboard/fresh-installs/data.json
 leaderboard/badges/
 
 # claude plugin eval output
