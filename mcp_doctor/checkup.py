@@ -326,7 +326,9 @@ def _extension_server(root: Path, manifest: dict, chosen: dict, home: Path) -> S
     override = config.get("platform_overrides")
     override = override.get(sys.platform) if isinstance(override, dict) else None
     override = override if isinstance(override, dict) else {}
-    command, args = override.get("command") or config["command"], override.get("args") or config.get("args")
+    command, args = override.get("command") or config["command"], config.get("args")
+    if isinstance(override.get("args"), list):  # an empty list is a choice too
+        args = override["args"]
     env = {**_str_map(config.get("env")), **_str_map(override.get("env"))}
 
     values: dict = {"__dirname": str(root), "pathSeparator": os.sep, "/": os.sep, "HOME": str(home),
@@ -340,10 +342,10 @@ def _extension_server(root: Path, manifest: dict, chosen: dict, home: Path) -> S
     for key, option in (options.items() if isinstance(options, dict) else ()):
         option = option if isinstance(option, dict) else {}
         value = chosen.get(key)
-        if value in (None, "", []):
-            if option.get("required"):
-                server.skip = f"it needs the setting '{key}', which has no saved value"
-                return server
+        if value in (None, "", []) and option.get("required"):
+            server.skip = f"it needs the setting '{key}', which has no saved value"
+            return server
+        if value is None:
             value = option.get("default")
             if value is None:
                 continue

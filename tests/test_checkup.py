@@ -483,3 +483,13 @@ def test_checkup_runs_an_installed_extension(home, capsys):
     assert main(["checkup", "--json"]) == 0
     got, = json.loads(capsys.readouterr().out)
     assert (got["name"], got["status"], got["tools"]) == ("ext", "ok", 2)
+
+
+def test_an_extensions_empty_choices_are_kept(home):
+    config = {"command": "run", "args": ["--base"], "platform_overrides": {sys.platform: {"args": []}}}
+    add_extension(home, "a", {"server": {"mcp_config": config}}, {"isEnabled": True})
+    config = {"command": "run", "args": ["${user_config.dirs}", "--name=${user_config.name}"]}
+    options = {"dirs": {"default": ["/d"]}, "name": {"default": "x"}}
+    add_extension(home, "b", {"server": {"mcp_config": config}, "user_config": options},
+                  {"isEnabled": True, "userConfig": {"dirs": [], "name": ""}})
+    assert [s.args for s in checkup.extension_servers(home)] == [[], ["--name="]]
