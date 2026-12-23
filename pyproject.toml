@@ -1,6 +1,6 @@
 [project]
 name = "mcp-server-lint"
-version = "0.36.7"
+version = "0.37.0"
 description = "Static analysis CLI that audits MCP (Model Context Protocol) server implementations for spec conformance and quality issues."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -32,6 +32,8 @@ Issues = "https://github.com/vishalhabib99/mcp-doctor/issues"
 
 [project.scripts]
 mcp-doctor = "mcp_doctor.cli:main"
+# Same command under the PyPI name, so `uvx mcp-server-lint checkup` works.
+mcp-server-lint = "mcp_doctor.cli:main"
 
 [build-system]
 requires = ["setuptools>=68"]

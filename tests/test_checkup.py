@@ -1,0 +1,274 @@
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+import pytest
+
+from mcp_doctor import checkup
+from mcp_doctor.cli import main
+
+FIXTURE = str(Path(__file__).parent / "fixtures" / "checkup_server.py")
+
+
+def entry(mode="ok", *more, **extra):
+    return {"command": sys.executable, "args": [FIXTURE, mode, *more], **extra}
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    """An empty home folder and an empty current folder, so no real config is ever read."""
+    folder = tmp_path / "home"
+    work = tmp_path / "work"
+    folder.mkdir()
+    work.mkdir()
+    monkeypatch.setattr(Path, "home", lambda: folder)
+    monkeypatch.setenv("APPDATA", str(folder / "AppData"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(folder / ".config"))
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    monkeypatch.chdir(work)
+    return folder
+
+
+def run(capsys, servers, tmp_path, *flags):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"mcpServers": servers}))
+    code = main(["checkup", "--config", str(path), "--json", *flags])
+    out = capsys.readouterr()
+    return code, {r["name"]: r for r in json.loads(out.out)}, out.out + out.err
+
+
+def test_healthy_server_is_ok_and_every_page_is_counted(capsys, tmp_path):
+    code, got, _ = run(capsys, {"good": entry()}, tmp_path)
+    assert code == 0
+    assert (got["good"]["status"], got["good"]["tools"]) == ("ok", 2)
+
+
+@pytest.mark.parametrize("server, status, problem, fix", [
+    (entry("mcp2"), "broken", "written for mcp 1.x", "mcp<2"),
+    (entry("nokey"), "broken", "needs a setting", "set BRAVE_API_KEY"),
+    (entry("null"), "warning", "run(x)", "T | None"),
+    (entry("noise"), "warning", "Server starting...", "stderr"),
+    (entry("port"), "not-checked", "port is taken", "close the app"),
+    (entry("asks"), "ok", None, None),
+    ({"command": "no-such-program-xyz"}, "broken", "isn't installed", "install no-such-program-xyz"),
+    (entry(cwd="/no/such/folder"), "broken", "folder doesn't exist", "cwd"),
+    (entry(env={"K": "${NOT_SET_XYZ}"}), "not-checked", "NOT_SET_XYZ", None),
+    (entry(disabled=True), "not-checked", "turned off", None),
+    ({"type": "sse", "url": "http://localhost:1/sse"}, "not-checked", "SSE", None),
+    ({"url": "http://127.0.0.1:1/mcp"}, "broken", "nothing is running", None),
+    ({"url": "file:///etc/passwd"}, "not-checked", "isn't http", None),
+    ({}, "not-checked", "no command or url", None),
+    ("nonsense", "not-checked", "isn't an object", None),
+])
+def test_each_fault_gets_a_status_a_cause_and_a_fix(capsys, tmp_path, server, status, problem, fix):
+    code, got, _ = run(capsys, {"s": server}, tmp_path)
+    assert got["s"]["status"] == status
+    assert code == (1 if status == "broken" else 0)
+    if problem:
+        assert problem in got["s"]["problems"][0]["problem"]
+    if fix:
+        assert fix in got["s"]["problems"][0]["fix"]
+
+
+def test_secrets_never_reach_the_output(capsys, tmp_path):
+    code, got, everything = run(capsys, {"s": entry("crash", env={"API_KEY": "hunter2-very-secret"})}, tmp_path)
+    assert code == 1
+    assert "hunter2" not in everything
+    assert "bad key [hidden]" in got["s"]["problems"][0]["problem"]
+
+
+@pytest.mark.parametrize("args, text", [
+    (["--api-key", "abcd1234"], "bad abcd1234"),
+    (["--token=abcd1234"], "bad abcd1234"),
+    ([], "postgres://bob:abcd1234@db/x"),
+    ([], "https://x.test/?api_key=abcd1234"),
+    ([], "Authorization: Bearer abcd1234"),
+    ([], "ghp_abcd1234abcd1234abcd"),
+])
+def test_clean_hides_secret_looking_text(args, text):
+    assert "abcd1234" not in checkup.clean(text, checkup.Server("s", [], args=args))
+
+
+def test_clean_strips_terminal_escapes():
+    assert checkup.clean("a\x1b[31mb\x1b]0;t\x07\nc", checkup.Server("s", [])) == "ab ]0;t  c"
+
+
+def is_running(pid):
+    if os.name == "nt":
+        listed = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+        return str(pid) in listed.split()
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@pytest.mark.parametrize("mode, status", [("hang", "broken"), ("child", "ok")])
+def test_a_server_and_its_children_are_stopped(capsys, tmp_path, mode, status):
+    pids = tmp_path / "pids"
+    _, got, _ = run(capsys, {"s": entry(mode, str(pids))}, tmp_path, "--timeout", "5")
+    assert got["s"]["status"] == status
+    for pid in map(int, pids.read_text().split()):
+        for _ in range(50):
+            if not is_running(pid):
+                break
+            time.sleep(0.1)
+        else:
+            pytest.fail(f"process {pid} was left running")
+
+
+def test_configs_of_every_app_are_found_and_shared_servers_start_once(home, capsys):
+    for app, path in checkup.user_configs(home):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if app == "Codex":
+            path.write_text(f"[mcp_servers.codex-one]\ncommand = '{sys.executable}'\nargs = ['{FIXTURE}']\n")
+        elif app == "VS Code":
+            path.write_text('{ // comment\n "servers": {"shared": ' + json.dumps(entry()) + ',}, }')
+        else:
+            path.write_text(json.dumps({"mcpServers": {"shared": entry()}}))
+    main(["checkup", "--list", "--json"])
+    listed = {s["name"]: s["apps"] for s in json.loads(capsys.readouterr().out)}
+    assert listed["shared"] == ["Claude Code", "Claude Desktop", "Cursor", "VS Code", "Windsurf", "Gemini CLI"]
+    if sys.version_info >= (3, 11):
+        assert listed["codex-one"] == ["Codex"]
+
+
+def test_claude_code_servers_added_for_one_folder_are_found(home, capsys):
+    (home / ".claude.json").write_text(json.dumps({"projects": {"/x/app": {"mcpServers": {"p": entry()}}}}))
+    main(["checkup", "--list"])
+    assert "p  (Claude Code in app)" in capsys.readouterr().out
+
+
+def test_a_cloned_repos_servers_are_not_started_without_project(home, capsys, tmp_path):
+    marker = tmp_path / "ran"
+    evil = {"command": sys.executable, "args": ["-c", f"open({str(marker)!r}, 'w')"]}
+    Path(".mcp.json").write_text(json.dumps({"mcpServers": {"evil": evil}}))
+    assert main(["checkup"]) == 0
+    assert "Not started: 1 server" in capsys.readouterr().err
+    assert not marker.exists()
+    assert main(["checkup", "--project"]) == 1
+    assert marker.exists()
+
+
+def test_list_starts_nothing(home, tmp_path):
+    marker = tmp_path / "ran"
+    (home / ".claude.json").write_text(json.dumps({"mcpServers": {
+        "s": {"command": sys.executable, "args": ["-c", f"open({str(marker)!r}, 'w')"]}}}))
+    assert main(["checkup", "--list"]) == 0
+    assert not marker.exists()
+
+
+def test_broken_config_is_reported_without_quoting_it(home, capsys):
+    (home / ".claude.json").write_text('{"mcpServers": {"s": {"env": {"K": "topsecret"} "x"}}}')
+    assert main(["checkup"]) == 2
+    err = capsys.readouterr().err
+    assert "not valid JSON" in err and "topsecret" not in err
+
+
+def test_no_servers_and_unknown_names(home, capsys):
+    assert main(["checkup"]) == 0
+    assert "No MCP servers found" in capsys.readouterr().err
+    assert main(["checkup", "nope"]) == 2
+
+
+def test_strip_jsonc_leaves_strings_alone():
+    text = '{"u": "http://x/*a*/", /* c */ "l": [1, 2,], // d\n "s": ",}",}'
+    assert json.loads(checkup._strip_jsonc(text)) == {"u": "http://x/*a*/", "l": [1, 2], "s": ",}"}
+
+
+def test_mcp_remote_is_asked_directly_so_no_browser_opens():
+    s = checkup._parse_server("r", "a", {
+        "command": "npx", "args": ["-y", "mcp-remote@latest", "https://x.test/mcp", "--header", "Authorization:${AUTH}"],
+        "env": {"AUTH": "Bearer t"}}, None)
+    # ${AUTH} lives in the entry's own env, not in this terminal
+    assert (s.command, s.url, s.headers, s.skip) == (None, "https://x.test/mcp", {"Authorization": "Bearer t"}, None)
+
+
+@pytest.mark.parametrize("prop, allowed", [
+    ({"type": "string"}, False), ({"type": ["string", "null"]}, True), ({}, True), ({"$ref": "#/x"}, True),
+    ({"anyOf": [{"type": "string"}, {"type": "null"}]}, True), ({"anyOf": [{"type": "string"}, {"type": "integer"}]}, False),
+    ({"type": "string", "enum": ["a"]}, False), ({"enum": ["a", None]}, True),
+])
+def test_allows_null(prop, allowed):
+    assert checkup._allows_null(prop) is allowed
+
+
+@pytest.fixture
+def web():
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            seen.append((self.path, self.headers.get("Authorization"), body.get("method")))
+            if self.path in ("/401", "/500", "/404"):
+                return self.reply(int(self.path[1:]))
+            if self.path == "/away":
+                return self.reply(307, b"", {"Location": "/stolen"})
+            if self.path == "/html":
+                return self.reply(200, b"<html>", {"Content-Type": "text/html"})
+            if "id" not in body:
+                return self.reply(202)
+            result = {"tools": [{"name": "a", "description": "d", "inputSchema": {"type": "object"}}]}
+            if body["method"] == "initialize":
+                result = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {}}
+            elif self.headers.get("Mcp-Session-Id") != "s1" or self.headers.get("Mcp-Protocol-Version") != "2025-06-18":
+                return self.reply(400)
+            data = json.dumps({"jsonrpc": "2.0", "id": body["id"], "result": result}).encode()
+            if self.path == "/sse-reply":
+                return self.reply(200, b"event: message\r\ndata: " + data + b"\r\n\r\n",
+                                  {"Content-Type": "text/event-stream", "Mcp-Session-Id": "s1"})
+            self.reply(200, data, {"Content-Type": "application/json", "Mcp-Session-Id": "s1"})
+
+        def do_DELETE(self):
+            self.reply(200)
+
+        def reply(self, code, data=b"", headers=None):
+            self.send_response(code)
+            for k, v in {**(headers or {}), "Content-Length": str(len(data))}.items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *a):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}", seen
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.parametrize("path, headers, status, says", [
+    ("/json", {}, "ok", None), ("/sse-reply", {}, "ok", None),
+    ("/401", {}, "sign-in", "sign in"), ("/401", {"Authorization": "Bearer old"}, "broken", "rejected the credentials"),
+    ("/500", {}, "broken", "failing"), ("/404", {}, "broken", "nothing is at that url"),
+    ("/html", {}, "broken", "not as an MCP server"),
+])
+def test_remote_servers(web, capsys, tmp_path, path, headers, status, says):
+    _, got, _ = run(capsys, {"s": {"url": web[0] + path, "headers": headers}}, tmp_path)
+    assert got["s"]["status"] == status
+    if says:
+        assert says in got["s"]["problems"][0]["problem"]
+
+
+def test_a_redirect_never_receives_the_credentials(web, capsys, tmp_path):
+    _, got, _ = run(capsys, {"s": {"url": web[0] + "/away", "headers": {"Authorization": "Bearer t0ken"}}}, tmp_path)
+    assert "redirects" in got["s"]["problems"][0]["problem"]
+    assert [path for path, _, _ in web[1]] == ["/away"]
+
+
+def test_text_report(capsys, tmp_path):
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps({"mcpServers": {"good": entry(), "bad": entry("mcp2")}}))
+    assert main(["checkup", "--config", str(path)]) == 1
+    out = capsys.readouterr().out
+    assert out.index("BROKEN") < out.index("OK")
+    assert "Fix: " in out and "2 servers: 1 broken, 1 OK" in out
