@@ -516,7 +516,7 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
         return Failure(SKIPPED, "its port is taken, probably by the copy your app is already running",
                        "close the app and run this again")
     if re.search(r"No module named '?mcp\.server\.fastmcp|cannot import name 'FastMCP' from 'mcp"
-                 r"|AttributeError: 'Server' object has no attribute '(?:list_tools|call_tool)'", text):
+                 r"|AttributeError: 'Server' object has no attribute '\w+'", text):
         if os.path.basename(server.command or "") in ("uvx", "uvx.exe"):
             fix = 'add `"--with", "mcp<2"` to the start of `args`, and tell the maintainer'
         else:
