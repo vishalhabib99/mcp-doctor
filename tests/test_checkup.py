@@ -188,6 +188,25 @@ def test_a_plugin_turned_off_in_its_project_is_skipped(home, tmp_path):
     assert checkup.plugin_servers(home) == []
 
 
+def test_a_plugin_nobody_turned_on_is_not_started(home):
+    add_plugin(home, "quiet", {".mcp.json": {"s": entry()}, ".claude-plugin/plugin.json": {"defaultEnabled": False}})
+    synced = home / ".claude" / "plugins" / "synced" / "id"
+    for name, manifest in (("off-by-default", {"defaultEnabled": False}), ("turned-off", {})):
+        (synced / name / ".claude-plugin").mkdir(parents=True)
+        (synced / name / ".claude-plugin" / "plugin.json").write_text(json.dumps(manifest))
+        (synced / name / ".mcp.json").write_text(json.dumps({name: entry()}))
+    settings = home / ".claude" / "settings.json"
+    settings.write_text(json.dumps({"enabledPlugins": {"turned-off@org": False}}))
+    assert checkup.plugin_servers(home) == []
+    settings.write_text(json.dumps({"enabledPlugins": {"off-by-default@org": True, "quiet@m": True, "turned-off@org": False}}))
+    assert {s.name for s in checkup.plugin_servers(home)} == {"s", "off-by-default"}
+
+
+def test_a_key_named_like_a_plugin_variable_is_still_hidden():
+    server = checkup.Server("s", [], env={"CLAUDE_PLUGIN_API_KEY": "hunter2-secret", "CLAUDE_PLUGIN_ROOT": "/plugins/x"})
+    assert checkup.clean("bad hunter2-secret in /plugins/x", server) == "bad [hidden] in /plugins/x"
+
+
 def test_plugin_paths_resolve_and_shared_servers_merge(home):
     own = {"command": "${CLAUDE_PLUGIN_ROOT}/run", "args": ["${user_config.token}"]}
     root = add_plugin(home, "one", {".mcp.json": {"own": {"command": "${CLAUDE_PLUGIN_ROOT}/run"}, "asks": own, "both": entry()}}, True)

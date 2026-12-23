@@ -284,11 +284,19 @@ def plugin_servers(home: Path) -> list[Server]:
                 enabled = _read_optional(path).get("enabledPlugins")
                 if isinstance(enabled, dict) and plugin in enabled:
                     state = enabled[plugin]
-            if state is not False:
+            # Installing writes `true` here. No entry can mean a plugin that is off by default,
+            # so only an explicit yes counts.
+            if state is True:
                 plugins.append((plugin, Path(install["installPath"]), project))
     # Plugins turned on in a claude.ai account are copied here.
+    choices = _read_optional(config / "settings.json").get("enabledPlugins")
+    choices = choices if isinstance(choices, dict) else {}
     for root in sorted((config / "plugins" / "synced").glob("*/*/")):
-        plugins.append((re.sub(r"~g\d+$", "", root.name), root, None))
+        name = re.sub(r"~g\d+$", "", root.name)
+        chosen = [on for plugin, on in choices.items() if plugin.split("@")[0] == name]
+        by_default = _read_optional(root / ".claude-plugin" / "plugin.json").get("defaultEnabled") is not False
+        if False not in chosen and (by_default or True in chosen):
+            plugins.append((name, root, None))
     found = []
     for plugin, root, project in plugins:
         given = {"CLAUDE_PLUGIN_ROOT": str(root),
@@ -327,7 +335,7 @@ _TOKENS = re.compile(
 
 def clean(text: str, server: Server) -> str:
     secrets = [v for v in (
-        *(v for k, v in server.env.items() if not k.startswith("CLAUDE_PLUGIN_")), *server.headers.values()) if len(v) >= 4]
+        *(v for k, v in server.env.items() if k not in ("CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA")), *server.headers.values()) if len(v) >= 4]
     secrets += [v.split(None, 1)[1] for v in server.headers.values() if len(v.split(None, 1)) == 2]
     for flag, value in zip(server.args, server.args[1:]):
         if re.match(r"-.*(key|token|secret|password|auth|credential)", flag, re.I) and len(value) >= 4:
