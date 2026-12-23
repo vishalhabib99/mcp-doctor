@@ -32,6 +32,8 @@ Issues = "https://github.com/vishalhabib99/mcp-doctor/issues"
 
 [project.scripts]
 mcp-doctor = "mcp_doctor.cli:main"
+# Same command under the PyPI name, so `uvx mcp-server-lint checkup` works.
+mcp-server-lint = "mcp_doctor.cli:main"
 
 [build-system]
 requires = ["setuptools>=68"]

@@ -6,6 +6,7 @@ An agent is only as reliable as the tools it calls, and most MCP servers ship un
 
 | When | Command | What it answers |
 |---|---|---|
+| Using MCP servers | [`mcp-doctor checkup`](#checkup) | Which of the servers installed in my apps are broken, and how do I fix them? |
 | Writing it | `mcp-doctor .` · `--fix` · `--diff-against` | Can an agent understand and safely call these tools? What changed since the last release? |
 | Every PR | [GitHub Action](#github-action) · [pre-commit](#pre-commit-hook) | The same, on the lines that changed, with one-click fixes. Add `run:` for a verdict. |
 | Before release | [`fuzz`](#fuzz-and-verdict--launch-the-server-and-check-it) · `fuzz --truth` · `verdict` | Does it fail cleanly on bad input? Is a "success" a real answer? Ship it? |
@@ -23,10 +24,11 @@ An agent is only as reliable as the tools it calls, and most MCP servers ship un
 
 **In use:** [jupyter-mcp-server](https://github.com/datalayer/jupyter-mcp-server/pull/488) (1.3K★) runs the Action on every PR, added after its maintainer asked for it. Fixes from mcp-doctor's findings have been merged upstream in [telegram-mcp](https://github.com/chigwell/telegram-mcp/pull/266) (111 tools in one PR), [davinci-resolve-mcp](https://github.com/samuelgursky/davinci-resolve-mcp/pull/274) (shipped as its own release) and [ha-mcp](https://github.com/homeassistant-ai/ha-mcp/pull/2327) (8.4K★), and at AI/Tech companies Microsoft ([AutoGenesis](https://github.com/microsoft/AutoGenesis/pull/33), [mcp-for-beginners](https://github.com/microsoft/mcp-for-beginners/pull/1213)), Google ([mcp-security](https://github.com/google/mcp-security/pull/323)), Amazon (AWS) ([sample-aws-genai-ops-demos](https://github.com/aws-samples/sample-aws-genai-ops-demos/pull/259)), NVIDIA ([aistore](https://github.com/NVIDIA/aistore/pull/395)), Intel ([dokimi](https://github.com/intel/dokimi/pull/243)), IBM ([Qiskit/mcp-servers](https://github.com/Qiskit/mcp-servers/pull/225)), Cisco ([mcp-scanner](https://github.com/cisco-ai-defense/mcp-scanner/pull/291)), Juniper (HPE) ([junos-mcp-server](https://github.com/Juniper/junos-mcp-server/pull/35)), Elastic ([relevance-studio](https://github.com/elastic/relevance-studio/pull/47)), UiPath ([uipath-dev-python](https://github.com/UiPath/uipath-dev-python/pull/144)) and AMD Research ([intellikit](https://github.com/AMDResearch/intellikit/pull/202)); [155 merged PRs · 154 fixes in 139 outside repos](https://github.com/vishalhabib99#-proof-from-outside).
 
-**Contents:** [Try it](#try-it-in-30-seconds) · [Why trust it](#why-trust-the-grade) · [Scan and fix](#lint-and-fix) · [GitHub Action](#github-action) · [pre-commit](#pre-commit-hook) · [Fuzz and verdict](#fuzz-and-verdict--launch-the-server-and-check-it) · [Guard](#guard--catch-tool-calls-that-report-success-but-didnt-work) · [Plugin](#plugin-for-claude-code-codex-and-cursor) · [What it checks](#what-it-checks) · [Security checks](#security-checks) · [Install](#install) · [Limitations](#known-limitations) · [Roadmap](#roadmap)
+**Contents:** [Try it](#try-it-in-30-seconds) · [Checkup](#checkup) · [Why trust it](#why-trust-the-grade) · [Scan and fix](#lint-and-fix) · [GitHub Action](#github-action) · [pre-commit](#pre-commit-hook) · [Fuzz and verdict](#fuzz-and-verdict--launch-the-server-and-check-it) · [Guard](#guard--catch-tool-calls-that-report-success-but-didnt-work) · [Plugin](#plugin-for-claude-code-codex-and-cursor) · [What it checks](#what-it-checks) · [Security checks](#security-checks) · [Install](#install) · [Limitations](#known-limitations) · [Roadmap](#roadmap)
 
 ## Try it in 30 seconds
 
+- **Check the servers you already use:** `uvx mcp-server-lint checkup` ([details](#checkup))
 - **In your browser:** [check any MCP server](https://vishalhabib99.github.io/mcp-doctor/check/). Paste a GitHub repo, npm or PyPI name and get both grades in seconds. The real mcp-doctor runs in your browser (Pyodide); nothing is uploaded or run.
 - **No install, as a GitHub issue:** [open a scan request](https://github.com/vishalhabib99/mcp-doctor/issues/new?template=scan-request.yml) with your server's GitHub URL. A bot replies with the report in a few minutes. It reads the code only and never runs it. Security findings are posted as counts only, since the issue is public.
 - **CLI:** `pip install mcp-server-lint`, then `mcp-doctor path/to/your/server`
@@ -34,6 +36,36 @@ An agent is only as reliable as the tools it calls, and most MCP servers ship un
 - **Running an agent?** Put [`mcp-doctor guard`](#guard--catch-tool-calls-that-report-success-but-didnt-work) in front of any MCP server, and the agent is told when a tool says "success" but the write didn't land, its arguments were ignored, or it didn't do what it claims
 - **Claude Code, Codex or Cursor:** install the plugin (Claude Code: `/plugin install mcp-doctor --marketplace vishalhabib99/mcp-doctor`; Codex: `codex plugin marketplace add vishalhabib99/mcp-doctor`), then ask "check my MCP server". The agent scans, explains each finding, and fixes what it can with your OK ([details](#plugin-for-claude-code-codex-and-cursor))
 - **CI:** `uses: vishalhabib99/mcp-doctor@v1` comments on each PR, suggests one-click fixes on the lines it changes, and can fail a PR that drops below your score ([details](#github-action))
+
+<a id="checkup"></a>
+
+## Check the MCP servers you already use
+
+```bash
+uvx mcp-server-lint checkup      # or, once installed: mcp-doctor checkup
+```
+
+It reads the configs of Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex, starts each server the way the app does, and lists its tools. For each one you get what's broken, the fix, how long it took to start, and roughly how many tokens its tool definitions cost.
+
+```
+$ mcp-doctor checkup --config mcp.json
+BROKEN       brave-search  (mcp.json)
+             it needs a setting it didn't get: Error: BRAVE_API_KEY environment variable is required
+             Fix: set BRAVE_API_KEY in this server's `env` in the config
+SIGN IN      linear  (mcp.json)
+             it's up and asks you to sign in, which your app handles
+OK           playwright  (mcp.json · 25 tools · ~4,990 tokens · 0.5s to start)
+
+3 servers: 1 broken, 1 waiting for sign-in, 1 OK
+Tool definitions add up to about 4,990 tokens an agent may load before you type anything.
+```
+
+- **It never calls a tool.** It does start your servers, which is what your app does every time it opens. `--list` shows what it found and starts nothing.
+- **A cloned repo can't run code through it.** Servers in the current folder's own `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json` aren't started unless you add `--project`.
+- **Secrets stay out of the output:** `env` and header values, and text that looks like a key, are replaced with `[hidden]`. Nothing is sent anywhere except to the servers in your configs.
+- **Not covered:** servers that come from app plugins, extensions or account connectors, and the older SSE transport. It runs in your terminal, so a desktop app with a different `PATH` can still fail to find a program that checkup finds. Codex configs need Python 3.11 or newer.
+
+`checkup NAME` checks one server, `--json` is for scripts, and the exit code is 1 when something is broken.
 
 <a id="why-trust-the-grade"></a>
 
