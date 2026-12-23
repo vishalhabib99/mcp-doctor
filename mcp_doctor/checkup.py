@@ -515,12 +515,26 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
     if re.search(r"EADDRINUSE|[Aa]ddress already in use", text):
         return Failure(SKIPPED, "its port is taken, probably by the copy your app is already running",
                        "close the app and run this again")
-    if re.search(r"No module named '?mcp\.server\.fastmcp|cannot import name 'FastMCP' from 'mcp", text):
+    if re.search(r"No module named '?mcp\.server\.fastmcp|cannot import name 'FastMCP' from 'mcp"
+                 r"|AttributeError: 'Server' object has no attribute '(?:list_tools|call_tool)'", text):
         if os.path.basename(server.command or "") in ("uvx", "uvx.exe"):
             fix = 'add `"--with", "mcp<2"` to the start of `args`, and tell the maintainer'
         else:
             fix = "install `mcp<2` in the server's environment, and tell the maintainer"
         return Failure(BROKEN, "it was written for mcp 1.x but got mcp 2.x, so it crashes on start", fix)
+    m = re.search(r"Use `uvx --from (\S+) (\S+)` instead", text)
+    if m:
+        fix = (f"set `args` to `\"--from\", \"{m[1]}\", \"{m[2]}\"`" if not m[2].startswith("<")
+               else f"set `args` to `\"--from\", \"{m[1]}\", ...` and the program's name, which its README gives")
+        return Failure(BROKEN, "the package has no program with its own name, so uvx can't start it", clean(fix, server))
+    if "No solution found when resolving" in text:
+        m = re.search(r"there is no version of (\S+)", text)
+        what = f"it can't be installed: it needs {m[1]}, which doesn't exist" if m else \
+            "it can't be installed: its dependencies conflict, or don't support this Python version"
+        return Failure(BROKEN, clean(what, server), "tell the maintainer" if m else
+                       'try an older Python: add `"--python", "3.12"` to the start of `args`')
+    if "could not determine executable to run" in text:
+        return Failure(BROKEN, "the npm package has no program to run", "check the package name and its README")
     m = re.search(r"No module named '?([\w.]+)", text)
     if m:
         return Failure(BROKEN, f"the Python package `{m[1]}` is missing",
@@ -532,7 +546,8 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
         return Failure(BROKEN, "the npm package in the config doesn't exist", "check the package name for a typo or a rename")
     if re.search(r"Cannot connect to the Docker daemon|docker daemon is not running", text):
         return Failure(BROKEN, "Docker isn't running", "start Docker")
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    lines = [line.strip() for line in text.splitlines() if line.strip() and not re.match(
+        r"\s*(npm (warn|notice)|npm error (A complete log|code )|(Installed|Downloaded|Downloading|Resolved|Prepared|Building|Built) )", line, re.I)]
     # The most telling line is usually the last one that names an error.
     named = [line for line in lines if re.search(r"error|required|missing|must|invalid|fail|not set", line, re.I)
              and not re.match(r"(at |npm |File )", line)]

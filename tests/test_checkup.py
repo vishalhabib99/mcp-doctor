@@ -353,3 +353,19 @@ def test_servers_behind_a_login_share_one_entry(web, capsys, tmp_path):
     out = capsys.readouterr().out
     assert "UP, LOGIN    one, two, three\n" in out and out.count("need a login") == 1
     assert "3 servers: 3 up behind a login" in out
+
+
+@pytest.mark.parametrize("stderr, problem, fix", [
+    ("Traceback\nAttributeError: 'Server' object has no attribute 'list_tools'", "written for mcp 1.x", "mcp<2"),
+    ("An executable named `a-b` is not provided by package `a-b`.\nUse `uvx --from a-b a.b` instead.", "no program with its own name", '"--from", "a-b", "a.b"'),
+    ("Use `uvx --from a-b <EXECUTABLE-NAME>` instead.", "no program with its own name", "README"),
+    ("error: No solution found when resolving tool dependencies\n cause: Because there is no version of pglast==7.2.0 and", "needs pglast==7.2.0, which doesn't exist", "maintainer"),
+    ("error: No solution found when resolving tool dependencies\n cause: Because magika>2", "dependencies conflict", "3.12"),
+    ("npm error could not determine executable to run\nnpm error A complete log of this run can be found in: /x", "no program to run", "README"),
+    ("Error: real cause\nnpm warn deprecated glob@1: contains invalid things", "Error: real cause", ""),
+    ("npm warn deprecated glob@1: contains invalid things", "with no error message", "by hand"),
+])
+def test_the_cause_comes_from_the_right_line(stderr, problem, fix):
+    # Shapes seen when running 100 popular servers, 2026-12-23
+    f = checkup.explain_stderr(stderr, checkup.Server("s", [], command="uvx"), "it exits before answering")
+    assert problem in f.problem and fix in f.fix
