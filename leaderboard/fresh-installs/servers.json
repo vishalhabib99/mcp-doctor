@@ -5,7 +5,7 @@
   {"name": "windows-mcp", "downloads": 719696},
   {"name": "mcp-server-time", "downloads": 635507},
   {"name": "ha-mcp", "downloads": 630666, "env": {"HOMEASSISTANT_URL": "https://example.invalid", "HOMEASSISTANT_TOKEN": "not-a-real-key"}},
-  {"name": "postgres-mcp", "downloads": 550657, "args": ["postgresql://u:p@127.0.0.1:1/x"], "note": "Fixed in the repo, not yet released.", "link": "https://github.com/crystaldba/postgres-mcp"},
+  {"name": "postgres-mcp", "downloads": 550657, "args": ["postgresql://u:p@127.0.0.1:1/x"], "note": "Release 0.3.0 needs a pglast version that isn't on PyPI, so uvx installs 0.1.0 instead. Fixed in the repo, not yet released.", "link": "https://github.com/crystaldba/postgres-mcp"},
   {"name": "mcp-server-git", "downloads": 464901},
   {"name": "mcp-grafana", "downloads": 440234},
   {"name": "lean-lsp-mcp", "downloads": 373412},
