@@ -55,6 +55,7 @@ class Server:
     headers: dict[str, str] = field(default_factory=dict)
     sse: bool = False
     skip: str | None = None  # why it can't be checked, decided from the config alone
+    secrets: list[str] = field(default_factory=list)  # settings marked sensitive, hidden from the output
 
     def key(self):
         return (self.command, tuple(self.args), tuple(sorted(self.env.items())), self.cwd,
@@ -81,13 +82,16 @@ def _strip_jsonc(text: str) -> str:
     return re.sub(token + r"|,(?=\s*[}\]])", lambda m: m[0] if m[0][0] == '"' else "", text)
 
 
-def user_configs(home: Path) -> list[tuple[str, Path]]:
+def _app_data(home: Path) -> Path:
     if sys.platform == "darwin":
-        app_data = home / "Library" / "Application Support"
-    elif os.name == "nt":
-        app_data = Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming")
-    else:
-        app_data = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+        return home / "Library" / "Application Support"
+    if os.name == "nt":
+        return Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming")
+    return Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+
+
+def user_configs(home: Path) -> list[tuple[str, Path]]:
+    app_data = _app_data(home)
     return [
         ("Claude Code", Path(os.environ.get("CLAUDE_CONFIG_DIR") or home) / ".claude.json"),
         ("Claude Desktop", app_data / "Claude" / "claude_desktop_config.json"),
@@ -312,6 +316,71 @@ def plugin_servers(home: Path) -> list[Server]:
     return found
 
 
+def _extension_server(root: Path, manifest: dict, chosen: dict, home: Path) -> Server:
+    """Fill in an extension's start command the way the MCPB reference code does."""
+    server = Server(name=str(manifest.get("name") or root.name), apps=["Claude Desktop extension"])
+    config = manifest["server"].get("mcp_config") if isinstance(manifest.get("server"), dict) else None
+    if not isinstance(config, dict) or not config.get("command"):
+        server.skip = "Claude Desktop decides how to start this extension"
+        return server
+    override = config.get("platform_overrides")
+    override = override.get(sys.platform) if isinstance(override, dict) else None
+    override = override if isinstance(override, dict) else {}
+    command, args = override.get("command") or config["command"], override.get("args") or config.get("args")
+    env = {**_str_map(config.get("env")), **_str_map(override.get("env"))}
+
+    values: dict = {"__dirname": str(root), "pathSeparator": os.sep, "/": os.sep, "HOME": str(home),
+                    **{d.upper(): str(home / d) for d in ("Desktop", "Documents", "Downloads")}}
+    folders = dict(values)
+
+    def fill(text: str) -> str:
+        return re.sub(r"\$\{([^}]+)\}", lambda m: values[m[1]] if isinstance(values.get(m[1]), str) else m[0], text)
+
+    options = manifest.get("user_config")
+    for key, option in (options.items() if isinstance(options, dict) else ()):
+        option = option if isinstance(option, dict) else {}
+        value = chosen.get(key)
+        if value in (None, "", []):
+            if option.get("required"):
+                server.skip = f"it needs the setting '{key}', which has no saved value"
+                return server
+            value = option.get("default")
+            if value is None:
+                continue
+        items = [str(v).lower() if isinstance(v, bool) else str(v) for v in (value if isinstance(value, list) else [value])]
+        if any(v.startswith("__encrypted__") for v in items):
+            server.skip = f"Claude Desktop keeps its setting '{key}' encrypted, so only the app can start it"
+            return server
+        if option.get("sensitive"):
+            server.secrets += [v for v in items if len(v) >= 4]
+        items = [re.sub(r"\$\{([^}]+)\}", lambda m: folders.get(m[1], m[0]), v) for v in items]
+        values[f"user_config.{key}"] = items if isinstance(value, list) else items[0]
+
+    server.command = fill(str(command))
+    for arg in args if isinstance(args, list) else ():
+        whole = re.fullmatch(r"\$\{(user_config\.[^}]+)\}", str(arg))
+        filled = values.get(whole[1]) if whole else None
+        server.args += filled if isinstance(filled, list) else [fill(str(arg))]
+    server.env = {k: fill(v) for k, v in env.items()}
+    server.cwd = str(root)
+    if server.command == "node" and not shutil.which("node"):
+        server.skip = "Claude Desktop runs it with its own Node.js, and this terminal has none"
+    return server
+
+
+def extension_servers(home: Path) -> list[Server]:
+    """Servers from the Claude Desktop extensions (.mcpb) installed here and turned on."""
+    base = _app_data(home) / "Claude"
+    found = []
+    for path in sorted((base / "Claude Extensions").glob("*/manifest.json")):
+        settings = _read_optional(base / "Claude Extensions Settings" / f"{path.parent.name}.json")
+        manifest = _read_optional(path)
+        if settings.get("isEnabled") is True and manifest:
+            chosen = settings.get("userConfig")
+            found.append(_extension_server(path.parent, manifest, chosen if isinstance(chosen, dict) else {}, home))
+    return found
+
+
 def merge(servers: list[Server]) -> list[Server]:
     """The same server set up in two apps is started once."""
     merged: dict = {}
@@ -336,6 +405,7 @@ _TOKENS = re.compile(
 def clean(text: str, server: Server) -> str:
     secrets = [v for v in (
         *(v for k, v in server.env.items() if k not in ("CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA")), *server.headers.values()) if len(v) >= 4]
+    secrets += server.secrets
     secrets += [v.split(None, 1)[1] for v in server.headers.values() if len(v.split(None, 1)) == 2]
     for flag, value in zip(server.args, server.args[1:]):
         if re.match(r"-.*(key|token|secret|password|auth|credential)", flag, re.I) and len(value) >= 4:
@@ -852,7 +922,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="mcp-doctor checkup",
         description="Check the MCP servers installed in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, "
-        "Gemini CLI and Codex, and in Claude Code plugins. Starts each one the way the app does, lists its tools, and says what's broken and "
+        "Gemini CLI and Codex, in Claude Code plugins, and in Claude Desktop extensions. Starts each one the way the app does, lists its tools, and says what's broken and "
         "how to fix it. Never calls a tool. Exits 1 if a server is broken.",
     )
     parser.add_argument("names", nargs="*", metavar="NAME", help="check only these servers (default: all)")
@@ -905,7 +975,7 @@ def main(argv: list[str] | None = None) -> int:
     here = [s for s in here if s[1].resolve() not in known]
     servers, unreadable = read(sources)
     if not args.config:
-        servers += plugin_servers(Path.home())
+        servers += plugin_servers(Path.home()) + extension_servers(Path.home())
     local, local_unreadable = read(here)
     unreadable = unreadable or local_unreadable
     if args.project:

@@ -51,7 +51,7 @@ It reads the configs of Claude Code and its plugins, Claude Desktop, Cursor, VS 
 - **It never calls a tool.** It does start your servers, which is what your app does every time it opens. `--list` shows what it found and starts nothing.
 - **A cloned repo can't run code through it.** Servers in the current folder's own `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json` aren't started unless you add `--project`.
 - **Secrets stay out of the output:** `env` and header values, and text that looks like a key, are replaced with `[hidden]`. checkup contacts only the servers in your configs; starting one with `npx` or `uvx` may download its package, as it does in your app.
-- **Not covered:** servers that come from Claude Desktop extensions, account connectors or other apps' plugins, and the older SSE transport. It runs in your terminal, so a desktop app with a different `PATH` can still fail to find a program that checkup finds. Codex configs need Python 3.11 or newer.
+- **Not covered:** servers that come from account connectors or other apps' plugins, and the older SSE transport. It runs in your terminal, so a desktop app with a different `PATH` can still fail to find a program that checkup finds. Codex configs need Python 3.11 or newer.
 
 `checkup NAME` checks one server, `--json` is for scripts, and the exit code is 1 when something is broken.
 
