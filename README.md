@@ -72,7 +72,7 @@ It reads the configs of Claude Code and its plugins, Claude Desktop, Cursor, VS 
 
 <p align="center"><img src="docs/demo.svg" width="940" alt="Animated demo in four steps: a server grades an A but has a bug that will break an agent, the release verdict BLOCKs it with every score an A, mcp-doctor --fix fixes it and the verdict becomes SHIP, then guard catches a live call that reported success without writing the file"></p>
 
-*Real output from mcp-doctor 0.36.0 on `examples/one_bug_server` and guard's test fixture, long lines wrapped and some lines left out ([how it's built](docs/demo/make_demo.py)).*
+*Real output from mcp-doctor 0.37.3 on `examples/one_bug_server` and guard's test fixture, long lines wrapped and some lines left out ([how it's built](docs/demo/make_demo.py)).*
 
 The static scan reads source and never runs it. Point it at a server and it leads with what will break an agent, then two grades and every finding:
 

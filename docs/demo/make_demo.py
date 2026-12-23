@@ -1,6 +1,6 @@
 """Build docs/demo.svg: an animated terminal taking one server from find to block
 to fix to guard, then an end card. Every terminal line is real output, captured
-2026-10-29 from mcp-doctor 0.36.0 with mcp 2.3.0 (examples/one_bug_server, a copy
+2026-12-23 from mcp-doctor 0.37.3 with mcp 2.4.1 (examples/one_bug_server, a copy
 of it after `mcp-doctor --fix`, and guard in front of tests/fixtures/guard_server.py
 fs_broken). Long lines are wrapped, never reworded. Scene 1 leaves out the warning
 that restates the breakage (the README sample has a full report), verdict's
@@ -9,7 +9,7 @@ logging, and scene 3 shows only the changed lines of `git diff`, the `--fix` run
 "Fixed" and breakage lines, and the second verdict's first line. The end card's numbers come from
 docs/coverage.md and the merged PRs linked from the profile README.
 
-The bug is real, not just a finding: on mcp 2.3.0, calling get_forecast with
+The bug is real, not just a finding: on mcp 2.4.1, calling get_forecast with
 "units": null returns isError true (a validation error) before the fix and the
 forecast after it.
 
