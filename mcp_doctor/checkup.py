@@ -294,6 +294,9 @@ _live_lock = threading.Lock()
 
 def _stop(proc: subprocess.Popen, grace: float = 2.0) -> None:
     """Close stdin (the spec's shutdown), then end the process and anything it started."""
+    if os.name == "nt" and proc.poll() is None:
+        # taskkill finds children through their parent, so it has to run before the parent exits.
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
     try:
         proc.stdin.close()
     except (OSError, ValueError):
@@ -302,10 +305,7 @@ def _stop(proc: subprocess.Popen, grace: float = 2.0) -> None:
         proc.wait(grace)
     except subprocess.TimeoutExpired:
         pass
-    if os.name == "nt":
-        if proc.poll() is None:
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
-    else:
+    if os.name != "nt":
         for sig in (signal.SIGTERM, signal.SIGKILL):
             try:
                 os.killpg(proc.pid, sig)
@@ -725,6 +725,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument("--no-color", action="store_true", help="no color")
     args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):  # a Windows console may not have every character
+            stream.reconfigure(errors="replace")
 
     def note(text: str) -> None:
         print(text, file=sys.stderr)

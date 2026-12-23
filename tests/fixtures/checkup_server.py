@@ -20,6 +20,11 @@ if mode == "hang":
     with open(sys.argv[2], "w") as f:
         f.write(f"{os.getpid()} {child.pid}")
     time.sleep(120)
+if mode == "child":  # exits by itself once stdin closes, but leaves a child behind
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with open(sys.argv[2], "w") as f:
+        f.write(f"{os.getpid()} {child.pid}")
 if mode == "noise":
     print("Server starting...", flush=True)
 

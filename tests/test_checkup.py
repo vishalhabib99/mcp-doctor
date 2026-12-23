@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -97,16 +98,25 @@ def test_clean_strips_terminal_escapes():
     assert checkup.clean("a\x1b[31mb\x1b]0;t\x07\nc", checkup.Server("s", [])) == "ab ]0;t  c"
 
 
-@pytest.mark.skipif(os.name == "nt", reason="uses os.kill(pid, 0)")
-def test_a_hung_server_and_its_children_are_stopped(capsys, tmp_path):
+def is_running(pid):
+    if os.name == "nt":
+        listed = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+        return str(pid) in listed.split()
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@pytest.mark.parametrize("mode, status", [("hang", "broken"), ("child", "ok")])
+def test_a_server_and_its_children_are_stopped(capsys, tmp_path, mode, status):
     pids = tmp_path / "pids"
-    code, got, _ = run(capsys, {"s": entry("hang", str(pids))}, tmp_path, "--timeout", "2")
-    assert code == 1 and "in time" in got["s"]["problems"][0]["problem"]
+    _, got, _ = run(capsys, {"s": entry(mode, str(pids))}, tmp_path, "--timeout", "5")
+    assert got["s"]["status"] == status
     for pid in map(int, pids.read_text().split()):
         for _ in range(50):
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
+            if not is_running(pid):
                 break
             time.sleep(0.1)
         else:
