@@ -40,6 +40,18 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: leaderboard
+      # deploy-pages looks the artifact up once and fails if GitHub hasn't listed it yet.
+      - name: Wait until the Pages artifact is listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 12); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" --jq .total_count) || n=0
+            echo "Try $i: $n artifact(s) listed"
+            [ "$n" -ge 1 ] && exit 0
+            sleep 5
+          done
+          echo "::warning::Artifact still not listed after 60 seconds; trying the deploy anyway."
       - id: deployment
         uses: actions/deploy-pages@v4
       - name: Open an issue if a server's tool count collapsed
