@@ -376,3 +376,55 @@ def test_a_servers_own_missing_attribute_is_not_blamed_on_mcp():
     f = checkup.explain_stderr("AttributeError: 'Server' object has no attribute 'my_method'",
                                checkup.Server("s", [], command="uvx"), "it exits before answering")
     assert "mcp 1.x" not in f.problem and "my_method" in f.problem
+
+
+class _Untrusted:
+    def open(self, *args, **kwargs):
+        raise checkup.urllib.error.URLError(checkup.ssl.SSLCertVerificationError("unable to get local issuer"))
+
+
+def _untrusted_link(monkeypatch, context):
+    calls = []
+    monkeypatch.setattr(checkup, "_mac_context", lambda: calls.append(1) or context)
+    link = checkup.HttpLink(checkup.Server("s", [], url="https://x.test/mcp"), checkup.time.monotonic() + 5)
+    link.opener = _Untrusted()
+    return link, calls
+
+
+def test_an_unknown_root_is_retried_once_with_the_macs_own_list(monkeypatch):
+    context = checkup.ssl.create_default_context()
+    link, calls = _untrusted_link(monkeypatch, context)
+    built = []
+
+    def build(*handlers):
+        built.extend(handlers)
+        return _Untrusted()
+
+    monkeypatch.setattr(checkup.urllib.request, "build_opener", build)
+    with pytest.raises(checkup.Failure) as e:
+        link.request({"id": 1})
+    assert e.value.status == checkup.SKIPPED and "certificate" in e.value.problem
+    assert calls == [1] and checkup._NoRedirect in built
+    with pytest.raises(checkup.Failure):
+        link.request({"id": 2})
+    assert calls == [1]
+
+
+def test_a_certificate_failure_stands_when_there_is_no_mac_list(monkeypatch):
+    link, _ = _untrusted_link(monkeypatch, None)
+    with pytest.raises(checkup.Failure) as e:
+        link.request({"id": 1})
+    assert e.value.status == checkup.SKIPPED
+
+
+def test_the_mac_list_still_verifies_and_respects_a_chosen_store(monkeypatch):
+    monkeypatch.setenv("SSL_CERT_FILE", "/x.pem")
+    assert checkup._mac_context() is None
+    monkeypatch.delenv("SSL_CERT_FILE")
+    monkeypatch.delenv("SSL_CERT_DIR", raising=False)
+    context = checkup._mac_context()
+    if sys.platform != "darwin":
+        assert context is None
+    else:
+        assert context.verify_mode == checkup.ssl.CERT_REQUIRED and context.check_hostname
+        assert context.cert_store_stats()["x509_ca"] > 50
