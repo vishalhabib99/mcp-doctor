@@ -357,7 +357,7 @@ def test_servers_behind_a_login_share_one_entry(web, capsys, tmp_path):
 
 @pytest.mark.parametrize("stderr, problem, fix", [
     ("Traceback\nAttributeError: 'Server' object has no attribute 'list_tools'", "written for mcp 1.x", "mcp<2"),
-    ("An executable named `a-b` is not provided by package `a-b`.\nUse `uvx --from a-b a.b` instead.", "no program with its own name", '"--from", "a-b", "a.b"'),
+    ("An executable named `a-b` is not provided by package `a-b`.\nUse `uvx --from a-b a.b` instead.", "no program with its own name", '"--from", "a-b", "a.b"` and keep the rest'),
     ("Use `uvx --from a-b <EXECUTABLE-NAME>` instead.", "no program with its own name", "README"),
     ("error: No solution found when resolving tool dependencies\n cause: Because there is no version of pglast==7.2.0 and", "needs pglast==7.2.0, which doesn't exist", "maintainer"),
     ("error: No solution found when resolving tool dependencies\n cause: Because magika>2", "dependencies conflict", "3.12"),

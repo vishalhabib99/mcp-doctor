@@ -524,8 +524,8 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
         return Failure(BROKEN, "it was written for mcp 1.x but got mcp 2.x, so it crashes on start", fix)
     m = re.search(r"Use `uvx --from (\S+) (\S+)` instead", text)
     if m:
-        fix = (f"set `args` to `\"--from\", \"{m[1]}\", \"{m[2]}\"`" if not m[2].startswith("<")
-               else f"set `args` to `\"--from\", \"{m[1]}\", ...` and the program's name, which its README gives")
+        fix = (f"in `args`, replace the package name with `\"--from\", \"{m[1]}\", \"{m[2]}\"` and keep the rest" if not m[2].startswith("<")
+               else f"in `args`, replace the package name with `\"--from\", \"{m[1]}\"` and the program's name from its README, and keep the rest")
         return Failure(BROKEN, "the package has no program with its own name, so uvx can't start it", clean(fix, server))
     if "No solution found when resolving" in text:
         m = re.search(r"there is no version of (\S+)", text)
