@@ -572,19 +572,48 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _mac_context() -> ssl.SSLContext | None:
+    """Python's usual checks plus the root certificates macOS ships. Python keeps its own
+    list, which can lack a root the user's apps trust; python.org builds can start with none."""
+    if sys.platform != "darwin" or os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR"):
+        return None
+    try:
+        roots = subprocess.run(
+            ["/usr/bin/security", "find-certificate", "-a", "-p",
+             "/System/Library/Keychains/SystemRootCertificates.keychain"],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10, check=True).stdout
+        context = ssl.create_default_context()
+        context.load_verify_locations(cadata=roots)
+        return context
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
 class HttpLink:
     def __init__(self, server: Server, deadline: float):
         self.server, self.deadline = server, deadline
         self.noise: list[str] = []
         self.session: dict[str, str] = {}
         self.opener = urllib.request.build_opener(_NoRedirect)
+        self.tried_mac_roots = False
 
     def _open(self, body: bytes | None, method: str):
         # Session headers win; the user's own win over our defaults.
         headers = {"User-Agent": "mcp-doctor", **self.server.headers, **self.session,
                    "Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
         request = urllib.request.Request(self.server.url, data=body, method=method, headers=headers)
-        return self.opener.open(request, timeout=max(0.1, self.deadline - time.monotonic()))
+        try:
+            return self.opener.open(request, timeout=max(0.1, self.deadline - time.monotonic()))
+        except urllib.error.URLError as e:
+            # The handshake failed, so nothing was sent yet and a second try is safe.
+            if self.tried_mac_roots or not isinstance(e.reason, ssl.SSLCertVerificationError):
+                raise
+            self.tried_mac_roots = True
+            context = _mac_context()
+            if context is None:
+                raise
+            self.opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=context))
+            return self.opener.open(request, timeout=max(0.1, self.deadline - time.monotonic()))
 
     def send(self, message: dict) -> None:
         try:
