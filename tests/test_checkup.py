@@ -428,3 +428,68 @@ def test_the_mac_list_still_verifies_and_respects_a_chosen_store(monkeypatch):
     else:
         assert context.verify_mode == checkup.ssl.CERT_REQUIRED and context.check_hostname
         assert context.cert_store_stats()["x509_ca"] > 50
+
+
+def add_extension(home, name, manifest, settings):
+    base = checkup._app_data(home) / "Claude"
+    root = base / "Claude Extensions" / name
+    root.mkdir(parents=True)
+    (root / "manifest.json").write_text(json.dumps({"name": name, **manifest}))
+    (base / "Claude Extensions Settings").mkdir(exist_ok=True)
+    if settings is not None:
+        (base / "Claude Extensions Settings" / f"{name}.json").write_text(json.dumps(settings))
+    return root
+
+
+def test_extension_settings_are_filled_in(home):
+    config = {"command": "run", "args": ["${__dirname}/s.py", "${user_config.dirs}", "--flag=${user_config.flag}", "${user_config.unset}"],
+              "env": {"KEY": "${user_config.key}", "A": "1"},
+              "platform_overrides": {sys.platform: {"command": "${__dirname}/bin", "env": {"A": "2"}}}}
+    options = {"dirs": {"default": ["${HOME}/x"]}, "flag": {"default": True}, "key": {"sensitive": True, "required": True}, "unset": {}}
+    root = add_extension(home, "e", {"server": {"mcp_config": config}, "user_config": options},
+                         {"isEnabled": True, "userConfig": {"key": "hunter2-secret", "dirs": ["/a", "/b"]}})
+    s, = checkup.extension_servers(home)
+    assert (s.command, s.args) == (f"{root}/bin", [f"{root}/s.py", "/a", "/b", "--flag=true", "${user_config.unset}"])
+    assert s.env == {"KEY": "hunter2-secret", "A": "2"} and s.skip is None and s.apps == ["Claude Desktop extension"]
+    s.env = {}
+    assert checkup.clean("bad hunter2-secret", s) == "bad [hidden]"
+
+
+def test_an_extension_default_can_use_the_home_folder(home):
+    add_extension(home, "e", {"server": {"mcp_config": {"command": "run", "args": ["${user_config.d}"]}},
+                              "user_config": {"d": {"default": ["${HOME}/x"]}}}, {"isEnabled": True})
+    assert checkup.extension_servers(home)[0].args == [f"{home}/x"]
+
+
+def test_only_extensions_turned_on_are_found(home):
+    server = {"server": {"mcp_config": {"command": "run"}}}
+    add_extension(home, "off", server, {"isEnabled": False})
+    add_extension(home, "unknown", server, None)
+    assert checkup.extension_servers(home) == []
+
+
+@pytest.mark.parametrize("server, options, chosen, why", [
+    ({"mcp_config": {"command": "run"}}, {"k": {"required": True}}, {}, "needs the setting 'k'"),
+    ({"mcp_config": {"command": "run"}}, {"k": {"sensitive": True}}, {"k": "__encrypted__:abc"}, "encrypted"),
+    ({"type": "uv"}, {}, {}, "decides how to start"),
+])
+def test_an_extension_only_the_app_can_start_is_not_called_broken(home, server, options, chosen, why):
+    add_extension(home, "e", {"server": server, "user_config": options}, {"isEnabled": True, "userConfig": chosen})
+    assert why in checkup.extension_servers(home)[0].skip
+
+
+def test_checkup_runs_an_installed_extension(home, capsys):
+    add_extension(home, "ext", {"server": {"mcp_config": entry()}}, {"isEnabled": True})
+    assert main(["checkup", "--json"]) == 0
+    got, = json.loads(capsys.readouterr().out)
+    assert (got["name"], got["status"], got["tools"]) == ("ext", "ok", 2)
+
+
+def test_an_extensions_empty_choices_are_kept(home):
+    config = {"command": "run", "args": ["--base"], "platform_overrides": {sys.platform: {"args": []}}}
+    add_extension(home, "a", {"server": {"mcp_config": config}}, {"isEnabled": True})
+    config = {"command": "run", "args": ["${user_config.dirs}", "--name=${user_config.name}"]}
+    options = {"dirs": {"default": ["/d"]}, "name": {"default": "x"}}
+    add_extension(home, "b", {"server": {"mcp_config": config}, "user_config": options},
+                  {"isEnabled": True, "userConfig": {"dirs": [], "name": ""}})
+    assert [s.args for s in checkup.extension_servers(home)] == [[], ["--name="]]
