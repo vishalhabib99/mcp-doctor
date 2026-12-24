@@ -368,6 +368,14 @@ def test_text_report(capsys, tmp_path):
     out = capsys.readouterr().out
     assert out.index("BROKEN") < out.index("OK")
     assert "Fix: " in out and "2 servers: 1 broken, 1 OK" in out
+    assert "github.com/vishalhabib99/mcp-doctor/issues" in out
+
+
+def test_a_clean_report_asks_for_nothing(capsys, tmp_path):
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps({"mcpServers": {"good": entry()}}))
+    assert main(["checkup", "--config", str(path)]) == 0
+    assert "github.com" not in capsys.readouterr().out
 
 
 def test_servers_behind_a_login_share_one_entry(web, capsys, tmp_path):

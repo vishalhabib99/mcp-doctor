@@ -1085,6 +1085,8 @@ def render(results: list[Result], color: bool) -> str:
     tokens = sum(r.tokens or 0 for r in results)
     if tokens:
         out.append(f"Tool definitions add up to about {tokens:,} tokens an agent may load before you type anything.")
+    if counts[BROKEN] or counts[WARN]:
+        out.append("Something here wrong, or not explained? https://github.com/vishalhabib99/mcp-doctor/issues")
     return "\n".join(out)
 
 
