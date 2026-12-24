@@ -121,6 +121,9 @@ def main() -> int:
             row.update({k: s[k] for k in ("note", "link") if k in s})
         rows.append(row)
         print(f"{row['status']:<10} {row['name']} {row.get('installed')} (latest {row['version']}, mcp {row.get('mcp')})  {row.get('reason', '')}")
+        if row["status"] != "starts":  # what each Python said, to judge a result by hand
+            for python, r in zip(PYTHONS, runs[s["name"]]):
+                print(f"           {python}: {r['status']}: {'; '.join(p['problem'] for p in r['problems'])[:300]}")
     if not any(r["status"] == "starts" for r in rows):
         print("error: nothing started, so the run itself is broken; not writing results", file=sys.stderr)
         return 1
