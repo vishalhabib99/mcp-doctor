@@ -1,5 +1,24 @@
 # mcp-doctor
 
+**Find out which of your MCP servers are broken, and how to fix them.** One command checks the servers in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex:
+
+```bash
+uvx mcp-server-lint@latest checkup
+```
+
+<p align="center"><img src="docs/checkup.svg" width="940" alt="Output of mcp-doctor checkup: two broken MCP servers with the cause and fix for each, one warning, two servers that need a login, and one that is OK"></p>
+
+*`uvx mcp-server-lint checkup` on six servers. Real output, nothing edited ([how it's built](docs/demo/make_checkup.py)). [What it does and doesn't touch](#checkup).*
+
+When a server fails to start, its tools can just be missing, and your agent may not tell you why. On December 23, 2026, [at least 7 of the 50 most-downloaded Python MCP servers](https://dev.to/vishalhabib99/three-mcp-server-bugs-that-break-your-agent-before-the-model-gets-a-say-58i4) failed on a fresh install. [See which ones fail now](https://vishalhabib99.github.io/mcp-doctor/fresh-installs/).
+
+[![CI](https://github.com/vishalhabib99/mcp-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/vishalhabib99/mcp-doctor/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/mcp-server-lint.svg)](https://pypi.org/project/mcp-server-lint/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-mcp--doctor-blue?logo=github)](https://github.com/marketplace/actions/mcp-doctor)
+
+## Building an MCP server or an agent?
+
 **Evals and guardrails for AI agents and the MCP tools they call.** Lint, fuzz and guard a server to catch what breaks the agent: in the code, before release, and on every live call.
 
 An agent is only as reliable as the tools it calls, and most MCP servers ship unchecked: tools with no description, parameters the model has to guess, errors that crash the session, a "success" that never happened, a prompt injection that walks a secret out the door. mcp-doctor checks a server at every stage, from the first line of code to the live agent call. Python, TypeScript, Go and Rust; runs in CI, Claude Code, Codex and Cursor.
@@ -12,15 +31,6 @@ An agent is only as reliable as the tools it calls, and most MCP servers ship un
 | Before release | [`fuzz`](#fuzz-and-verdict--launch-the-server-and-check-it) · `fuzz --truth` · `verdict` | Does it fail cleanly on bad input? Is a "success" a real answer? Ship it? |
 | In production | [`guard`](#guard--catch-tool-calls-that-report-success-but-didnt-work) · `guard hook` · `mcp_doctor.session` | Did that call actually work? Is a secret about to leave after a prompt injection? |
 | Anywhere | [browser](https://vishalhabib99.github.io/mcp-doctor/check/) · [issue bot](https://github.com/vishalhabib99/mcp-doctor/issues/new?template=scan-request.yml) · [plugin for Claude Code, Codex, Cursor](#plugin-for-claude-code-codex-and-cursor) | The same checks with nothing to install, or from inside your editor. |
-
-[![CI](https://github.com/vishalhabib99/mcp-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/vishalhabib99/mcp-doctor/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/mcp-server-lint.svg)](https://pypi.org/project/mcp-server-lint/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-mcp--doctor-blue?logo=github)](https://github.com/marketplace/actions/mcp-doctor)
-
-<p align="center"><img src="docs/checkup.svg" width="940" alt="Output of mcp-doctor checkup: two broken MCP servers with the cause and fix for each, one warning, two servers that need a login, and one that is OK"></p>
-
-*`uvx mcp-server-lint checkup` on six servers. Real output, nothing edited ([how it's built](docs/demo/make_checkup.py)). [What it does and doesn't touch](#checkup).*
 
 **In use:** [jupyter-mcp-server](https://github.com/datalayer/jupyter-mcp-server/pull/488) (1.3K★) runs the Action on every PR, added after its maintainer asked for it. Fixes from mcp-doctor's findings have been merged upstream in [telegram-mcp](https://github.com/chigwell/telegram-mcp/pull/266) (111 tools in one PR), [davinci-resolve-mcp](https://github.com/samuelgursky/davinci-resolve-mcp/pull/274) (shipped as its own release) and [ha-mcp](https://github.com/homeassistant-ai/ha-mcp/pull/2327) (8.4K★), and at AI/Tech companies Microsoft ([AutoGenesis](https://github.com/microsoft/AutoGenesis/pull/33), [mcp-for-beginners](https://github.com/microsoft/mcp-for-beginners/pull/1213)), Google ([mcp-security](https://github.com/google/mcp-security/pull/323)), Amazon (AWS) ([sample-aws-genai-ops-demos](https://github.com/aws-samples/sample-aws-genai-ops-demos/pull/259)), NVIDIA ([aistore](https://github.com/NVIDIA/aistore/pull/395)), Intel ([dokimi](https://github.com/intel/dokimi/pull/243)), IBM ([Qiskit/mcp-servers](https://github.com/Qiskit/mcp-servers/pull/225)), Cisco ([mcp-scanner](https://github.com/cisco-ai-defense/mcp-scanner/pull/291)), Juniper (HPE) ([junos-mcp-server](https://github.com/Juniper/junos-mcp-server/pull/35)), Elastic ([relevance-studio](https://github.com/elastic/relevance-studio/pull/47)), UiPath ([uipath-dev-python](https://github.com/UiPath/uipath-dev-python/pull/144)) and AMD Research ([intellikit](https://github.com/AMDResearch/intellikit/pull/202)); [157 merged PRs · 155 fixes in 141 outside repos](https://github.com/vishalhabib99#-proof-from-outside).
 
