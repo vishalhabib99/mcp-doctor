@@ -29,9 +29,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LIVE = "https://vishalhabib99.github.io/mcp-doctor/fresh-installs/data.json"
 PYTHONS = ("3.12", "3.13")
-# Causes that are the package's own, whatever the user's setup.
+# Causes that are the package's own, whatever the user's setup. Needing a newer Python isn't one.
 PACKAGE_FAULT = re.compile(
-    r"^it was written for mcp 1\.x|^the Python package `|^it can't be installed: it needs "
+    r"^it was written for mcp 1\.x|^the Python package `|^it can't be installed: it needs (?!Python )"
     r"|^it exits before answering: (ImportError|ModuleNotFoundError|AttributeError)\b")
 
 

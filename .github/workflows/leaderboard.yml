@@ -57,6 +57,10 @@ jobs:
             echo "::warning::No new fresh-install results; keeping the live ones."
             curl -sf https://vishalhabib99.github.io/mcp-doctor/fresh-installs/data.json -o "$out" || true
           fi
+      - name: Write the results into the page and draw its preview image
+        run: |
+          pip install pillow
+          python leaderboard/fresh-installs/build.py # no results at all fails here, and the live site stays as it is
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

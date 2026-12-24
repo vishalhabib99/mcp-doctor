@@ -3,19 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Which popular MCP servers fail on a fresh install?</title>
+  <title><!--headline--></title>
   <meta name="description" content="The 50 most-downloaded Python MCP servers, installed fresh and started every week. See which ones fail, why, and how to check your own.">
-  <meta property="og:title" content="Which popular MCP servers fail on a fresh install?">
+  <meta property="og:title" content="<!--headline-->">
   <meta property="og:description" content="The 50 most-downloaded Python MCP servers, installed fresh and started every week.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vishalhabib99.github.io/mcp-doctor/fresh-installs/">
+  <meta property="og:image" content="https://vishalhabib99.github.io/mcp-doctor/fresh-installs/card.png?<!--date-->">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="<!--headline-->">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://vishalhabib99.github.io/mcp-doctor/fresh-installs/">
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="fresh.css">
 </head>
 <body>
   <header class="page-header">
-    <h1 id="headline">Which popular MCP servers fail on a fresh install?</h1>
-    <p class="tagline">The 50 most-downloaded Python MCP servers, installed the way a new user would and started once. Checked every week.<span id="checked"></span></p>
-    <div id="dots" class="dots" role="img" aria-label="One square per server"></div>
-    <p id="legend" class="legend"></p>
+    <h1><!--headline--></h1>
+    <p class="tagline">The 50 most-downloaded Python MCP servers, installed the way a new user would and started once. Checked every week.<!--checked--></p>
+    <div class="dots" role="img" aria-label="<!--legend-->"><!--dots--></div>
+    <p class="legend"><!--legend--></p>
   </header>
 
   <main>
@@ -27,24 +35,16 @@
 
     <section aria-labelledby="fails-heading">
       <h2 id="fails-heading">Fail on a fresh install</h2>
-      <div id="fails"><p class="loading">Loading results…</p></div>
+      <!--fails-->
     </section>
 
-    <section aria-labelledby="starts-heading">
-      <h2 id="starts-heading">Start</h2>
-      <p id="starts" class="names"></p>
-    </section>
-
-    <section id="old" aria-labelledby="old-heading" hidden>
-      <h2 id="old-heading">Start, but as an old version</h2>
-      <p>uvx installs an older release when it can't use the latest one, often because the latest needs a newer Python. It doesn't say so.</p>
-      <ul id="old-list"></ul>
-    </section>
-
-    <section aria-labelledby="unsettled-heading">
-      <h2 id="unsettled-heading">Not settled</h2>
-      <p>These didn't start here, but they may only need a real account, a setting or a desktop app. We don't count them as failing.</p>
-      <p id="unsettled" class="names"></p>
+    <section aria-labelledby="all-heading">
+      <h2 id="all-heading">All <!--total--> servers</h2>
+      <p>Each name is a link you can share. "Not settled" means it didn't start here, but may only need a real account, a setting, a desktop app or another Python version, so we don't count it as failing. "Old version" means uvx installed an older release than the latest on PyPI, which it does without saying so.</p>
+      <div class="scroll"><table>
+        <thead><tr><th scope="col">Server</th><th scope="col">Result</th><th scope="col">Installed</th><th scope="col">Tools</th></tr></thead>
+        <tbody><!--rows--></tbody>
+      </table></div>
     </section>
 
     <section class="methodology">
@@ -63,6 +63,5 @@
   <footer class="page-footer">
     <p><a href="../">Leaderboard</a> · <a href="../check/">Check any server's code</a> · <a href="https://github.com/vishalhabib99/mcp-doctor">mcp-doctor on GitHub</a></p>
   </footer>
-  <script src="fresh.js"></script>
 </body>
 </html>

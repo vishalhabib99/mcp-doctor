@@ -27,3 +27,4 @@ jobs:
         with:
           name: fresh-installs
           path: leaderboard/fresh-installs/data.json
+      - run: pip install pillow && python leaderboard/fresh-installs/build.py # check that the page still builds

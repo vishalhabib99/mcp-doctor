@@ -10,6 +10,9 @@ HERE = Path(__file__).resolve().parent.parent / "leaderboard" / "fresh-installs"
 spec = importlib.util.spec_from_file_location("fresh_installs_run", HERE / "run.py")
 run = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(run)
+spec = importlib.util.spec_from_file_location("fresh_installs_build", HERE / "build.py")
+build = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(build)
 
 
 def result(status, problem=None, tools=None):
@@ -32,6 +35,7 @@ def test_a_fault_in_the_package_fails(problem):
 
 @pytest.mark.parametrize("problem", [
     "it needs a setting it didn't get: Error: API_KEY is required",
+    "it can't be installed: it needs Python 3.14 or newer",
     "no answer to `initialize` in time",
     "it can't be installed: its dependencies conflict, or don't support this Python version",
     "it exits before answering: RuntimeError: login failed: ImportError",
@@ -76,3 +80,33 @@ def test_a_dotted_package_name_is_matched(monkeypatch, tmp_path):
     monkeypatch.setattr(run.subprocess, "run", lambda cmd, **k: real(
         [run.sys.executable, *cmd[cmd.index("-c"):]], stdout=k["stdout"], text=True, env={**k["env"], "PYTHONPATH": str(tmp_path)}))
     assert run.installed({"name": "awslabs-thing"}, "3.13")["installed"] == "1.2"
+
+
+DATA = {"checked": "2026-12-24", "servers": [
+    {"name": "good", "downloads": 9000, "status": "starts", "tools": 1200, "version": "2.0", "installed": "2.0"},
+    {"name": "awslabs.old", "downloads": 8000, "status": "starts", "tools": 3, "version": "9.5", "installed": "3.5", "python": "3.12"},
+    {"name": "bad", "downloads": 7000, "status": "fails", "reason": "it crashes on start: <b>x</b>", "version": "1.0",
+     "since": "2026-12-23", "link": "https://github.com/o/bad/issues/1"},
+    {"name": "maybe", "downloads": 6000, "status": "unsettled", "version": None},
+]}
+
+
+def test_the_page_holds_the_results_without_a_script():
+    html = build.page((HERE / "index.html").read_text(), DATA)
+    assert "<title>1 of the 4 most-downloaded Python MCP servers fails on a fresh install</title>" in html
+    assert "<!--" not in html and "<script" not in html
+    assert '<tr id="awslabs-old"><td><a href="#awslabs-old">awslabs.old</a>' in html
+    assert "3.5 (old version on Python 3.12, latest is 9.5)" in html
+    assert "1,200" in html and "December 23, 2026" in html and ">Reported</a>" in html
+    assert "<b>x</b>" not in html and "&lt;b&gt;x&lt;/b&gt;" in html
+
+
+def test_every_server_has_its_own_link():
+    names = [build.anchor(s["name"]) for s in json.loads((HERE / "servers.json").read_text())]
+    assert len(set(names)) == len(names)
+
+
+def test_the_preview_image_has_the_size_the_page_promises(tmp_path):
+    image = pytest.importorskip("PIL.Image")
+    build.card(DATA, tmp_path / "card.png")
+    assert image.open(tmp_path / "card.png").size == (1200, 630)
