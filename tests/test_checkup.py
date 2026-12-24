@@ -535,6 +535,7 @@ def test_a_patch_level_bound_stays_on_that_minor(fake_uvx, requires):
     ("0.1.0", [3, 13, 1], "0.3.0", ">=3.12"),  # old for another reason, so Python isn't the fix
     ("1.0", [3, 14, 0], "1.1", "~=3.12.0"),    # uv ignores the upper bound
     ("1.0", [3, 10, 0], "1.1", None),
+    ("1.0", [3, 11, 4], "1.1", "==3.11.5"),    # an exact pin isn't a lower bound
 ])
 def test_no_finding_unless_python_is_the_cause(fake_uvx, installed, python, latest, requires):
     fake_uvx(installed, python, latest, requires)
@@ -557,6 +558,14 @@ def test_pypi_is_not_asked_when_uv_has_its_own_config(fake_uvx, home):
     (home / ".config" / "uv").mkdir(parents=True)
     (home / ".config" / "uv" / "uv.toml").write_text("")
     assert checkup.held_back(uvx("x")) is None and asked == ["x"]
+
+
+def test_pypi_is_not_asked_when_a_system_folder_configures_uv(fake_uvx, tmp_path):
+    asked = fake_uvx("1.0", [3, 10, 0], "2.0", ">=3.12")
+    (tmp_path / "xdg" / "uv").mkdir(parents=True)
+    (tmp_path / "xdg" / "uv" / "uv.toml").write_text("")
+    dirs = os.pathsep.join([str(tmp_path / "none"), str(tmp_path / "xdg")])
+    assert checkup.held_back(uvx("x", XDG_CONFIG_DIRS=dirs)) is None and asked == []
 
 
 @pytest.mark.parametrize("before, after", [("ok", "warning"), ("broken", "broken")])

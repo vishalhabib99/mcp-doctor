@@ -838,6 +838,7 @@ def _uvx_package(server: Server, env: dict[str, str]) -> tuple[str, list[str]] |
         return None
     home = Path.home()
     folders = [Path(env.get("XDG_CONFIG_HOME") or home / ".config") / "uv", Path("/etc/uv")]
+    folders += [Path(d) / "uv" for d in (env.get("XDG_CONFIG_DIRS") or "/etc/xdg").split(os.pathsep) if d]
     folders += [Path(env[k]) / "uv" for k in ("APPDATA", "PROGRAMDATA") if env.get(k)]
     if any((folder / "uv.toml").is_file() for folder in folders):
         return None
@@ -894,7 +895,8 @@ def held_back(server: Server) -> tuple[str, str] | None:
         info = _pypi_latest(name)
         latest = str(info["version"])
         # uv looks only at the lower bound, so that's the part that holds a release back.
-        lower = re.search(r"(?:>=|~=|==)\s*(\d+)\.(\d+)(?:\.(\d+))?", info.get("requires_python") or "")
+        # An exact pin (==) isn't a lower bound; it's left out rather than guessed at.
+        lower = re.search(r"(?:>=|~=)\s*(\d+)\.(\d+)(?:\.(\d+))?", info.get("requires_python") or "")
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         return None
     if not lower or installed == latest:
