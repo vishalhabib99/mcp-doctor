@@ -50,6 +50,9 @@ for line in sys.stdin:
         if params["name"] == "filler-0":
             extra.append(tool("new-tool", "Appeared later.", {}))
             send({"method": "notifications/tools/list_changed"})
+        if params["name"] == "filler-1":  # most tools go away
+            count = 0
+            send({"method": "notifications/tools/list_changed"})
         if (params.get("_meta") or {}).get("progressToken"):
             send({"method": "notifications/progress", "params": {"progressToken": params["_meta"]["progressToken"], "progress": 1}})
         send({"id": m["id"], "result": {"content": [{"type": "text", "text": json.dumps(params)}], "structuredContent": {"ran": params["name"]}}})

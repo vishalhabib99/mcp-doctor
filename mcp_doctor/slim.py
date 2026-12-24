@@ -267,7 +267,9 @@ class Slim:
             self.say(msg, f"The server's tools can't be listed: {error.get('message')}", True)
             return
         index = self.latest
-        if self.small or name not in ("find_tools", "read_tool", "call_tool"):
+        # A server that shrank keeps answering the three names until the app reads the list again,
+        # unless one of them is a tool of its own.
+        if name not in ("find_tools", "read_tool", "call_tool") or (self.small and name in index.tools):
             self.to_server(line)
             return
         if name == "find_tools":

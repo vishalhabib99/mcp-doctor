@@ -105,6 +105,17 @@ def test_a_changed_list_is_read_again(client):
     assert '"new-tool"' in c.text("find_tools", {"query": "appeared"})[0]
 
 
+def test_the_three_tools_still_work_after_the_server_shrinks(client):
+    c = client()
+    c.ask("tools/list")
+    c.call("call_tool", {"name": "filler-1", "arguments": {}})
+    # The app hasn't asked for the list again, so it still holds the three tools.
+    assert c.call("call_tool", {"name": "send-mail", "arguments": {"to": "a"}})["structuredContent"] == {"ran": "send-mail"}
+    assert "send-mail" in c.text("find_tools", {"query": "email"})[0]
+    assert "send-mail" in [t["name"] for t in c.ask("tools/list")["tools"]]  # small now, so its own tools show
+    assert c.call("send-mail", {"to": "a"})["structuredContent"] == {"ran": "send-mail"}
+
+
 NEW = {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "1"},
                  "io.modelcontextprotocol/clientCapabilities": {}}}
 
