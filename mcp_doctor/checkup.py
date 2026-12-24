@@ -582,6 +582,13 @@ def _install_hint(command: str) -> str:
     }.get(name, f"install {name}, or put its full path in the config")
 
 
+def _python_for(bound: re.Match) -> str:
+    """What to give uvx's --python for a lower bound matched as (major, minor, patch). Stays
+    on the minor version the package names, since it may not support the next one."""
+    major, minor, patch = (int(n or 0) for n in bound.groups())
+    return f">={major}.{minor}.{patch},<{major}.{minor + 1}" if patch else f"{major}.{minor}"
+
+
 def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False) -> Failure:
     """Turn a failed start into a cause and a fix. Falls back to the server's own last line."""
     if re.search(r"EADDRINUSE|[Aa]ddress already in use", text):
@@ -604,9 +611,8 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
     if "No solution found when resolving" in text:
         m = re.search(r"does not satisfy Python>=(\d+)\.(\d+)(?:\.(\d+))?", text)
         if m:
-            use = f"{m[1]}.{int(m[2]) + (int(m[3] or 0) > 0)}"
             return Failure(BROKEN, f"it can't be installed: it needs Python {m[0].split('>=')[1]} or newer",
-                           f'put `"--python", "{use}"` at the start of `args`')
+                           f'put `"--python", "{_python_for(m)}"` at the start of `args`')
         m = re.search(r"there is no version of (\S+)", text)
         what = f"it can't be installed: it needs {m[1]}, which doesn't exist" if m else \
             "it can't be installed: its dependencies conflict, or don't support this Python version"
@@ -896,11 +902,9 @@ def held_back(server: Server) -> tuple[str, str] | None:
     needs = [int(n or 0) for n in lower.groups()]
     if python >= needs:
         return None
-    # A bound like 3.11.5 isn't met by every 3.11, so point at the next minor version.
-    use = f"{needs[0]}.{needs[1] + (needs[2] > 0)}"
     return (f"it runs {installed}, but {latest} is out: the latest needs Python {lower[0].lstrip('>=~ ')} or newer, "
             f"this one got {python[0]}.{python[1]}, and uvx installs an older release without saying so",
-            f'put `"--python", "{use}"` at the start of `args`' + (
+            f'put `"--python", "{_python_for(lower)}"` at the start of `args`' + (
                 " in place of the one there" if any(o in ("--python", "-p") for o in options) else ""))
 
 

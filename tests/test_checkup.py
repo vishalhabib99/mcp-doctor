@@ -524,9 +524,10 @@ def test_an_old_release_held_back_by_python_is_named(fake_uvx):
     assert "in place of" in checkup.held_back(uvx("--python", "3.12", "ha-mcp"))[1]
 
 
-def test_a_patch_level_bound_points_at_the_next_minor(fake_uvx):
-    fake_uvx("2026.11.11", [3, 11, 2], "2026.12.18", ">=3.11.5")
-    assert '"3.12"' in checkup.held_back(uvx("mcp-server-fetch"))[1]
+@pytest.mark.parametrize("requires", [">=3.11.5", "~=3.11.5"])
+def test_a_patch_level_bound_stays_on_that_minor(fake_uvx, requires):
+    fake_uvx("2026.11.11", [3, 11, 2], "2026.12.18", requires)
+    assert '"--python", ">=3.11.5,<3.12"' in checkup.held_back(uvx("mcp-server-fetch"))[1]
 
 
 @pytest.mark.parametrize("installed, python, latest, requires", [
