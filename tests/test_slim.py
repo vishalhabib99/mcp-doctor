@@ -139,6 +139,13 @@ def test_everything_else_passes_through(client):
     assert client().ask("resources/list") == {"echo": "resources/list"}
 
 
+def test_a_client_id_that_looks_like_ours_still_gets_its_reply(client):
+    c = client()
+    c.p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": "mcp-doctor-slim-1", "method": "resources/list"}) + "\n")
+    c.p.stdin.flush()
+    assert json.loads(c.p.stdout.readline())["id"] == "mcp-doctor-slim-1"
+
+
 def test_a_list_that_never_ends_still_gets_an_answer(monkeypatch):
     s, asked = slim.Slim([]), []
 

@@ -25,12 +25,12 @@ import shutil
 import subprocess
 import sys
 import threading
+import uuid
 from collections import Counter
 from typing import Any
 
 from .guard import envelope_of
 
-_OWN_ID = "mcp-doctor-slim-"
 MIN_TOKENS = 5_000  # below this, the extra search step costs more than it saves
 NAMES_CHARS = 5_000  # room for tool names in find_tools' description
 SCHEMA_CHARS = 16_000  # room for full schemas in one search result
@@ -167,6 +167,7 @@ class Slim:
         self.err = err or sys.stderr
         self.lock, self.out_lock, self.in_lock, self.fetch_lock = (threading.Lock() for _ in range(4))
         self.own: dict[str, queue.Queue] = {}
+        self.own_id = f"mcp-doctor-slim-{uuid.uuid4().hex}-"  # random, so it can't match an id the client uses
         self.count = 0
         self.index: Index | None = None  # None again after the server says its list changed
         self.latest = Index([])
@@ -193,7 +194,7 @@ class Slim:
     def ask(self, method: str, params: dict, timeout: float = 60.0) -> dict:
         with self.lock:
             self.count += 1
-            rid = f"{_OWN_ID}{self.count}"
+            rid = f"{self.own_id}{self.count}"
             box = self.own[rid] = queue.Queue(1)
         if self.envelope:
             params = {**params, "_meta": dict(self.envelope)}
@@ -346,7 +347,7 @@ class Slim:
                 msg = None
             if isinstance(msg, dict):
                 rid = msg.get("id")
-                if isinstance(rid, str) and rid.startswith(_OWN_ID):
+                if isinstance(rid, str) and rid.startswith(self.own_id):
                     with self.lock:
                         box = self.own.get(rid)
                     if box:
