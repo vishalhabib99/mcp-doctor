@@ -1,14 +1,16 @@
 # mcp-doctor
 
-**Find out which of your MCP servers are broken, and how to fix them.** One command checks the servers in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex:
+**Find the broken MCP servers in your AI apps, and repair them.** One command checks the servers in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex:
 
 ```bash
-uvx mcp-server-lint@latest checkup
+uvx mcp-server-lint@latest checkup --fix
 ```
 
-<p align="center"><img src="docs/checkup.svg" width="940" alt="Output of mcp-doctor checkup: two broken MCP servers with the cause and fix for each, one warning, two servers that need a login, and one that is OK"></p>
+It tries each repair first, shows you the change, and asks before it edits anything. Leave out `--fix` to only look.
 
-*`uvx mcp-server-lint checkup` on six servers. Real output, nothing edited ([how it's built](docs/demo/make_checkup.py)). [What it does and doesn't touch](#checkup).*
+<p align="center"><img src="docs/checkup.svg" width="940" alt="mcp-doctor checkup --fix finds two MCP servers that crash on start, shows that each works with an older mcp package, asks, and repairs both"></p>
+
+*A real run on three published servers, lightly trimmed ([how it's built](docs/demo/make_checkup.py)). [What it does and doesn't touch](#checkup).*
 
 When a server fails to start, its tools can just be missing, and your agent may not tell you why. On December 23, 2026, [at least 7 of the 50 most-downloaded Python MCP servers](https://dev.to/vishalhabib99/three-mcp-server-bugs-that-break-your-agent-before-the-model-gets-a-say-58i4) failed on a fresh install. [See which ones fail now](https://vishalhabib99.github.io/mcp-doctor/fresh-installs/).
 
@@ -63,6 +65,7 @@ It reads the configs of Claude Code and its plugins, Claude Desktop, Cursor, VS 
 - **A cloned repo can't run code through it.** Servers in the current folder's own `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json` aren't started unless you add `--project`.
 - **Secrets stay out of the output:** `env` and header values, and text that looks like a key, are replaced with `[hidden]`. checkup contacts the servers in your configs, and asks PyPI for the latest version of the ones started with a plain `uvx NAME`. It doesn't ask if you use your own package index, so private names stay private. Starting a server with `npx` or `uvx` may download its package, as it does in your app.
 - **Not covered:** servers that come from account connectors or other apps' plugins, and the older SSE transport. It runs in your terminal, so a desktop app with a different `PATH` can still fail to find a program that checkup finds. Codex configs need Python 3.11 or newer.
+- **It can repair them.** `checkup --fix` handles the common version crashes of servers started with `uvx`: ones written for `mcp` 1.x, and ones that need another Python. It starts the server with the change first, shows you what it would add, and asks before it edits your config. The old file is kept. It leaves alone a server it can't get working, a Python version you chose, and copies that come from a plugin or extension.
 - **It notices what changed.** If a server lost tools or went back to an older version since your last checkup, you get a warning. To compare, it saves each working server's name, app, tool names and version in a file on your machine (`~/.local/state/mcp-doctor/checkup.json`, or `%LOCALAPPDATA%\mcp-doctor\checkup.json` on Windows). `--no-history` turns that off. Servers from `--config` files aren't saved.
 
 `checkup NAME` checks one server, `--json` is for scripts, and the exit code is 1 when something is broken.

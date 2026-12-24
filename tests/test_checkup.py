@@ -550,10 +550,11 @@ def fake_uvx(home, monkeypatch):
 
 def test_an_old_release_held_back_by_python_is_named(fake_uvx):
     fake_uvx("3.5.1", [3, 12, 4], "9.5.0", "<3.15,>=3.14")
-    problem, fix = checkup.held_back(uvx("ha-mcp"))
+    problem, fix, repair = checkup.held_back(uvx("ha-mcp"))
     assert "runs 3.5.1, but 9.5.0 is out" in problem and "needs Python 3.14 or newer" in problem and "got 3.12" in problem
-    assert fix == 'put `"--python", "3.14"` at the start of `args`'
-    assert "in place of" in checkup.held_back(uvx("--python", "3.12", "ha-mcp"))[1]
+    assert fix == 'put `"--python", "3.14"` at the start of `args`' and repair == ["--python", "3.14"]
+    _, fix, repair = checkup.held_back(uvx("--python", "3.12", "ha-mcp"))
+    assert "in place of" in fix and repair is None
 
 
 @pytest.mark.parametrize("requires", [">=3.11.5", "~=3.11.5"])
@@ -604,7 +605,7 @@ def test_pypi_is_not_asked_when_a_system_folder_configures_uv(fake_uvx, tmp_path
 def test_a_held_back_server_is_a_warning_and_a_crash_stays_first(monkeypatch, before, after):
     first = [("it crashes", "")] if before == "broken" else []
     monkeypatch.setattr(checkup, "_check", lambda s, t: checkup.Result(s, before, list(first)))
-    monkeypatch.setattr(checkup, "held_back", lambda s: ("old", "fix"))
+    monkeypatch.setattr(checkup, "held_back", lambda s: ("old", "fix", None))
     got = checkup.check(uvx("x"), 1)
     assert (got.status, got.problems) == (after, [*first, ("old", "fix")])
 
@@ -637,6 +638,37 @@ def test_lost_tools_are_named_once(home, capsys):
     assert "5 tools it had are gone (b, c, d and 2 more): it had 6, now 1" in says
     assert "from version 3.0 back to 2.0" in says
     assert again(home, capsys, "a", "2.0") == ("ok", "")
+
+
+def test_the_first_checkup_says_it_had_nothing_to_compare_with(home, capsys):
+    again(home, capsys, "ab", "1", "--no-history")
+    main(["checkup", "--no-history"])
+    assert "First checkup" not in capsys.readouterr().out
+    main(["checkup"])
+    assert "First checkup of 1 server: nothing earlier to compare with" in capsys.readouterr().out
+    main(["checkup"])
+    assert "First checkup" not in capsys.readouterr().out
+
+
+def test_json_marks_servers_seen_for_the_first_time(home, capsys):
+    (home / ".cursor").mkdir()
+
+    def seen(*names, flags=()):
+        (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {n: entry() for n in names}}))
+        main(["checkup", "--json", *flags])
+        return {r["name"]: r["first_seen"] for r in json.loads(capsys.readouterr().out)}
+
+    assert seen("a", flags=["--no-history"]) == {"a": None}
+    assert seen("a") == {"a": True}
+    assert seen("a", "b") == {"a": False, "b": True}
+
+
+def test_no_promise_to_compare_when_nothing_could_be_saved(home, capsys):
+    history.file().parent.parent.mkdir(parents=True)
+    history.file().parent.write_text("a file where the folder should be")
+    again(home, capsys, "ab")
+    main(["checkup"])
+    assert "First checkup" not in capsys.readouterr().out
 
 
 def test_new_tools_and_newer_versions_are_fine(home, capsys):

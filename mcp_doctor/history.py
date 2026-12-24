@@ -62,9 +62,13 @@ def _numbers(version) -> tuple[int, ...] | None:
     return tuple(parts)
 
 
+def usable(before) -> bool:
+    return isinstance(before, dict) and isinstance(before.get("tools"), list)
+
+
 def compare(before, now: dict) -> str | None:
     """What got worse since last time, or None. New tools and newer versions are fine."""
-    if not isinstance(before, dict) or not isinstance(before.get("tools"), list):
+    if not usable(before):
         return None
     current = set(now["tools"])
     lost = [t for t in before["tools"] if isinstance(t, str) and t not in current]
