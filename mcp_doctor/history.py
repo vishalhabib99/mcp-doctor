@@ -2,7 +2,7 @@
 
 One small JSON file on this machine: each working server's name, the app it's set up
 in, its tool names, the version it reports, and the date. No commands, arguments,
-settings, headers or addresses.
+settings, headers or addresses. A project's folder is kept only as a short hash.
 A missing, damaged or unwritable file never stops a checkup.
 """
 

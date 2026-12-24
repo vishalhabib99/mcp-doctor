@@ -709,3 +709,18 @@ def test_a_huge_tool_list_is_never_cut_short_and_called_lost(home):
     tools = [f"t{i}" for i in range(history.MAX_TOOLS + 1)]
     history.update([("a", {"version": "1", "tools": tools})])
     assert history.update([("a", {"version": "1", "tools": tools[1:] + tools[:1]})]) == {}
+
+
+def test_two_projects_with_the_same_server_name_are_kept_apart(home, capsys, tmp_path, monkeypatch):
+    def project(folder, tools):
+        (tmp_path / folder).mkdir(exist_ok=True)
+        (tmp_path / folder / ".mcp.json").write_text(
+            json.dumps({"mcpServers": {"s": entry(env={"T_TOOLS": ",".join(tools)})}}))
+        monkeypatch.chdir(tmp_path / folder)
+        main(["checkup", "--project", "--json"])
+        [got] = json.loads(capsys.readouterr().out)
+        return got["status"]
+
+    assert [project("one", "abc"), project("two", "a"), project("one", "abc")] == ["ok"] * 3
+    assert project("one", "a") == "warning"
+    assert "one" not in "".join(history.load())

@@ -14,6 +14,7 @@ Standard library only, so it runs from a bare install. Three safety rules:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import queue
@@ -1034,7 +1035,14 @@ def _result(reply: dict, method: str, server: Server) -> dict:
 def note_changes(results: list[Result]) -> None:
     """Warn when a server lost tools or went back a version since the last checkup."""
     working = [r for r in results if r.tools is not None]
-    seen = [(clean(f"{r.server.apps[0]}: {r.server.name}", r.server), {
+
+    def key(server: Server) -> str:
+        label = clean(f"{server.apps[0]}: {server.name}", server)
+        if server.apps[0].startswith("this project"):  # another folder can have a server with the same name
+            label += " #" + hashlib.sha256(str(server.cwd).encode("utf-8", "replace")).hexdigest()[:12]
+        return label
+
+    seen = [(key(r.server), {
         "version": r.version,
         "tools": list(dict.fromkeys(clean(t["name"], r.server)[:200] for t in r.listed if isinstance(t.get("name"), str))),
     }) for r in working]
