@@ -582,6 +582,13 @@ def _install_hint(command: str) -> str:
     }.get(name, f"install {name}, or put its full path in the config")
 
 
+def _python_for(bound: re.Match) -> str:
+    """What to give uvx's --python for a lower bound matched as (major, minor, patch). Stays
+    on the minor version the package names, since it may not support the next one."""
+    major, minor, patch = (int(n or 0) for n in bound.groups())
+    return f">={major}.{minor}.{patch},<{major}.{minor + 1}" if patch else f"{major}.{minor}"
+
+
 def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False) -> Failure:
     """Turn a failed start into a cause and a fix. Falls back to the server's own last line."""
     if re.search(r"EADDRINUSE|[Aa]ddress already in use", text):
@@ -602,6 +609,10 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
                else f"in `args`, replace the package name with `\"--from\", \"{m[1]}\"` and the program's name from its README, and keep the rest")
         return Failure(BROKEN, "the package has no program with its own name, so uvx can't start it", clean(fix, server))
     if "No solution found when resolving" in text:
+        m = re.search(r"does not satisfy Python>=(\d+)\.(\d+)(?:\.(\d+))?", text)
+        if m:
+            return Failure(BROKEN, f"it can't be installed: it needs Python {m[0].split('>=')[1]} or newer",
+                           f'put `"--python", "{_python_for(m)}"` at the start of `args`')
         m = re.search(r"there is no version of (\S+)", text)
         what = f"it can't be installed: it needs {m[1]}, which doesn't exist" if m else \
             "it can't be installed: its dependencies conflict, or don't support this Python version"
@@ -812,7 +823,103 @@ def check_tools(tools: list[dict]) -> list[tuple[str, str]]:
     return problems
 
 
+_UVX_VALUE = {"--from", "--with", "--python", "-p"}
+_UVX_FLAG = {"-q", "--quiet", "--isolated", "--no-progress"}
+_UV_ELSEWHERE = re.compile(r"UV_(.*INDEX.*|FIND_LINKS|OFFLINE|CONFIG_FILE|EXCLUDE_NEWER)$")
+
+
+def _uvx_package(server: Server, env: dict[str, str]) -> tuple[str, list[str]] | None:
+    """The PyPI name and the uvx options of a server started as `uvx NAME`. None when a
+    version is pinned, or when the package may come from somewhere other than PyPI:
+    then its name can be private, and PyPI must not be asked about it."""
+    if os.path.basename(server.command or "").lower() not in ("uvx", "uvx.exe"):
+        return None
+    if any(_UV_ELSEWHERE.match(k) and v for k, v in env.items()):
+        return None
+    home = Path.home()
+    folders = [Path(env.get("XDG_CONFIG_HOME") or home / ".config") / "uv", Path("/etc/uv")]
+    folders += [Path(d) / "uv" for d in (env.get("XDG_CONFIG_DIRS") or "/etc/xdg").split(os.pathsep) if d]
+    folders += [Path(env[k]) / "uv" for k in ("APPDATA", "PROGRAMDATA") if env.get(k)]
+    if any((folder / "uv.toml").is_file() for folder in folders):
+        return None
+    options: list[str] = []
+    source = None
+    args = iter(server.args)
+    for arg in args:
+        flag, eq, value = arg.partition("=")
+        if arg in _UVX_FLAG:
+            options.append(arg)
+        elif flag in _UVX_VALUE:
+            value = value if eq else next(args, "")
+            if flag == "--from":
+                source = value
+            else:
+                options += [flag, value]
+        elif arg.startswith("-"):
+            return None
+        else:
+            source = source or arg
+            break
+    m = re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9._-]*)(\[[\w,.-]+\])?(@latest)?", source or "")
+    return (m[1], [*options, "--from", source]) if m else None
+
+
+def _pypi_latest(name: str) -> dict:
+    request = urllib.request.Request(f"https://pypi.org/pypi/{name}/json", headers={"User-Agent": "mcp-doctor"})
+    try:
+        response = urllib.request.urlopen(request, timeout=5)
+    except urllib.error.URLError as e:
+        context = _mac_context() if isinstance(e.reason, ssl.SSLCertVerificationError) else None
+        if context is None:
+            raise
+        response = urllib.request.urlopen(request, timeout=5, context=context)
+    with response:
+        return json.loads(response.read(MAX_BODY))["info"]
+
+
+def held_back(server: Server) -> tuple[str, str] | None:
+    """uvx installs an older release, without saying so, when the latest one needs a newer
+    Python. Says so only when that is certain; any doubt or failure means no finding."""
+    env = {**_child_env(), **server.env}
+    package = _uvx_package(server, env)
+    program = shutil.which(server.command, path=env.get("PATH")) if package else None
+    if not program:
+        return None
+    name, options = package
+    code = ("import importlib.metadata as m, json, sys; "
+            "print(json.dumps([m.version(sys.argv[1]), list(sys.version_info[:3])]))")
+    try:
+        done = subprocess.run([program, *options, "python", "-c", code, name], stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, env=env, cwd=server.cwd, timeout=20)
+        installed, python = json.loads(done.stdout)
+        info = _pypi_latest(name)
+        latest = str(info["version"])
+        # uv looks only at the lower bound, so that's the part that holds a release back.
+        # An exact pin (==) isn't a lower bound; it's left out rather than guessed at.
+        lower = re.search(r"(?:>=|~=)\s*(\d+)\.(\d+)(?:\.(\d+))?", info.get("requires_python") or "")
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return None
+    if not lower or installed == latest:
+        return None
+    needs = [int(n or 0) for n in lower.groups()]
+    if python >= needs:
+        return None
+    return (f"it runs {installed}, but {latest} is out: the latest needs Python {lower[0].lstrip('>=~ ')} or newer, "
+            f"this one got {python[0]}.{python[1]}, and uvx installs an older release without saying so",
+            f'put `"--python", "{_python_for(lower)}"` at the start of `args`' + (
+                " in place of the one there" if any(o in ("--python", "-p") for o in options) else ""))
+
+
 def check(server: Server, timeout: float) -> Result:
+    result = _check(server, timeout)
+    old = held_back(server) if result.status in (OK, WARN, BROKEN) and not server.url else None
+    if old:
+        result.problems.append((clean(old[0], server), old[1]))
+        result.status = WARN if result.status == OK else result.status
+    return result
+
+
+def _check(server: Server, timeout: float) -> Result:
     if server.skip:
         return Result(server, SKIPPED, [(server.skip, "")])
     if server.sse:
