@@ -726,13 +726,36 @@ def test_two_projects_with_the_same_server_name_are_kept_apart(home, capsys, tmp
     assert "one" not in "".join(history.load())
 
 
-def test_remote_servers_in_two_projects_are_kept_apart(home, tmp_path, monkeypatch):
-    def seen(folder, tools):
-        (tmp_path / folder).mkdir(exist_ok=True)
-        monkeypatch.chdir(tmp_path / folder)
-        server = checkup.Server("s", ["this project"], url="https://example.test/mcp")
-        result = checkup.Result(server, "ok", tools=len(tools), listed=[{"name": t} for t in tools])
-        checkup.note_changes([result])
-        return result.status
+def test_every_project_config_says_which_folder_it_is_for(home, tmp_path):
+    both = {"mcpServers": {"cmd": entry(), "web": {"url": "https://example.test/mcp"}}}
+    (tmp_path / "p.json").write_text(json.dumps(both))
+    assert [s.project for s in checkup.read_servers("this project", tmp_path / "p.json", "/x")] == ["/x", "/x"]
+    assert [s.project for s in checkup.read_servers("Cursor", tmp_path / "p.json")] == [None, None]
+    (tmp_path / "c.json").write_text(json.dumps({**both, "projects": {"/a/app": both, "/b/app": both}}))
+    found = checkup.read_servers("Claude Code", tmp_path / "c.json")
+    assert [s.project for s in found] == [None, None, "/a/app", "/a/app", "/b/app", "/b/app"]
 
-    assert [seen("one", "abc"), seen("two", "a"), seen("one", "abc"), seen("one", "a")] == ["ok", "ok", "ok", "warning"]
+
+def test_claude_code_projects_with_the_same_folder_name_are_kept_apart(home, capsys, tmp_path):
+    def statuses(first, second):
+        projects = {}
+        for parent, tools in (("one", first), ("two", second)):
+            (tmp_path / parent / "app").mkdir(parents=True, exist_ok=True)
+            projects[str(tmp_path / parent / "app")] = {"mcpServers": {"s": entry(env={"T_TOOLS": ",".join(tools)})}}
+        (home / ".claude.json").write_text(json.dumps({"projects": projects}))
+        main(["checkup", "--json"])
+        return [r["status"] for r in json.loads(capsys.readouterr().out)]
+
+    assert statuses("abc", "xy") == ["ok", "ok"]
+    assert statuses("abc", "x") == ["ok", "warning"]
+
+
+def test_a_tool_list_cut_off_at_the_page_limit_is_not_remembered(home, capsys, monkeypatch):
+    (home / ".cursor").mkdir()
+    (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {"s": entry()}}))
+    monkeypatch.setattr(checkup, "MAX_PAGES", 1)  # the test server needs two
+    main(["checkup", "--json"])
+    assert history.load() == {}
+    monkeypatch.setattr(checkup, "MAX_PAGES", 2)
+    main(["checkup", "--json"])
+    assert history.load()["Cursor: s"]["tools"] == ["a", "b"]

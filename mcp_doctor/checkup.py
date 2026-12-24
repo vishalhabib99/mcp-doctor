@@ -60,6 +60,7 @@ class Server:
     sse: bool = False
     skip: str | None = None  # why it can't be checked, decided from the config alone
     secrets: list[str] = field(default_factory=list)  # settings marked sensitive, hidden from the output
+    project: str | None = None  # the folder it was set up for, if only for one
 
     def key(self):
         return (self.command, tuple(self.args), tuple(sorted(self.env.items())), self.cwd,
@@ -76,6 +77,7 @@ class Result:
     seconds: float | None = None
     listed: list[dict] = field(default_factory=list)  # the definitions themselves, for `mcp-doctor slim`
     version: str | None = None  # the one the server reports
+    complete: bool = True  # False when the tool list was cut off at MAX_PAGES
 
 
 # --- finding the configs -----------------------------------------------------------
@@ -236,6 +238,8 @@ def read_servers(app: str, path: Path, cwd: str | None = None) -> list[Server]:
         entries = data.get(table)
         if isinstance(entries, dict):
             found += [_parse_server(str(n), app, raw, cwd) for n, raw in entries.items()]
+    for server in found:
+        server.project = cwd
     # Claude Code keeps servers added for one folder under projects.<folder>.
     projects = data.get("projects")
     if app == "Claude Code" and isinstance(projects, dict):
@@ -243,7 +247,10 @@ def read_servers(app: str, path: Path, cwd: str | None = None) -> list[Server]:
             entries = project.get("mcpServers") if isinstance(project, dict) else None
             if isinstance(entries, dict):
                 label = f"Claude Code in {Path(folder).name or folder}"
-                found += [_parse_server(str(n), label, raw, folder) for n, raw in entries.items()]
+                for n, raw in entries.items():
+                    server = _parse_server(str(n), label, raw, folder)
+                    server.project = str(folder)
+                    found.append(server)
     return found
 
 
@@ -958,9 +965,9 @@ def _check(server: Server, timeout: float) -> Result:
         info, meta = _greet(link, server)
         seconds = time.monotonic() - started
         tools: list[dict] = []
+        cursor = None
         capabilities = info.get("capabilities")
         if isinstance(capabilities, dict) and capabilities.get("tools") is not None:
-            cursor = None
             for page in range(MAX_PAGES):
                 params = {**meta, "cursor": cursor} if cursor else meta
                 if meta and isinstance(link, HttpLink):
@@ -984,7 +991,7 @@ def _check(server: Server, timeout: float) -> Result:
         about = info.get("serverInfo")
         version = about.get("version") if isinstance(about, dict) else None
         version = clean(version, server)[:60] if isinstance(version, str) else None
-        return Result(server, WARN if problems else OK, problems, len(tools), tokens, seconds, tools, version)
+        return Result(server, WARN if problems else OK, problems, len(tools), tokens, seconds, tools, version, not cursor)
     except Failure as f:
         return Result(server, f.status, [(clean(f.problem, server), f.fix)])
     finally:
@@ -1034,12 +1041,12 @@ def _result(reply: dict, method: str, server: Server) -> dict:
 
 def note_changes(results: list[Result]) -> None:
     """Warn when a server lost tools or went back a version since the last checkup."""
-    working = [r for r in results if r.tools is not None]
+    working = [r for r in results if r.tools is not None and r.complete]
 
     def key(server: Server) -> str:
         label = clean(f"{server.apps[0]}: {server.name}", server)
-        if server.apps[0].startswith("this project"):  # another folder can have a server with the same name
-            label += " #" + hashlib.sha256(str(Path.cwd()).encode("utf-8", "replace")).hexdigest()[:12]
+        if server.project:  # another folder can have a server with the same name
+            label += " #" + hashlib.sha256(server.project.encode("utf-8", "replace")).hexdigest()[:12]
         return label
 
     seen = [(key(r.server), {
