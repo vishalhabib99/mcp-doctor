@@ -2,7 +2,7 @@
 name: fix-upstream
 description: Prepare a fix for a bug mcp-doctor finds in SOMEONE ELSE'S MCP server — a local clone of an open-source repo the user doesn't own — as a ready-to-review pull-request draft. It reproduces the bug with a failing test, applies one kind of fix, runs the repo's own tests, and writes the PR description in the repo's template, then stops for the user to review. It never pushes, opens a PR, or posts anything. Use when the user asks to fix, patch or contribute a fix upstream to another project's MCP server, or to "draft a PR" for an mcp-doctor finding in a repo they cloned. Not for the user's own server (use the mcp-doctor skill), and not for bugs mcp-doctor can't see (runtime or logic bugs).
 argument-hint: "[path to the cloned repo, default: current directory]"
-allowed-tools: Bash(mcp-doctor *), Read, Grep, Glob
+allowed-tools: Read, Grep, Glob
 ---
 
 # fix-upstream

@@ -457,7 +457,7 @@ Then ask "check my MCP server". The skill also kicks in when you've just written
 
 **See it in production:** [Agentic AI – AI Agents Fix Factory](https://vishalhabib99.github.io/ai-product-manager-playbook/fix-factory/) shows the full agent pipeline that `fix-upstream` and mcp-doctor scans run inside: 8 stages, the human checkpoints, the kill rule, and 157 merged PRs across 141 outside repos. Also on [LinkedIn](https://www.linkedin.com/pulse/agentic-ai-agents-fix-factory-141-merged-prs-across-127-vishal-habib-zoi0c/).
 
-Security findings are explained, not silently rewritten. The plugin lives in [`plugin/`](plugin/) and ships with an eval suite in [`plugin/evals/`](plugin/evals/): it checks when the skill should and shouldn't fire, that it reports the real grades, and that it doesn't "fix" a clean server or write tool descriptions the code doesn't back up.
+Security findings are explained, not silently rewritten. The plugin lives in [`plugin/`](plugin/) and has an eval suite in [`plugin-evals/`](plugin-evals/): it checks when the skill should and shouldn't fire, that it reports the real grades, and that it doesn't "fix" a clean server or write tool descriptions the code doesn't back up.
 
 <a id="what-it-checks"></a>
 
