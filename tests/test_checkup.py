@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mcp_doctor import checkup
+from mcp_doctor import checkup, history
 from mcp_doctor.cli import main
 
 FIXTURE = str(Path(__file__).parent / "fixtures" / "checkup_server.py")
@@ -29,6 +29,8 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", lambda: folder)
     monkeypatch.setenv("APPDATA", str(folder / "AppData"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(folder / ".config"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(folder / ".state"))
+    monkeypatch.setenv("LOCALAPPDATA", str(folder / "Local"))
     monkeypatch.delenv("CODEX_HOME", raising=False)
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.chdir(work)
@@ -605,3 +607,91 @@ def test_a_release_that_needs_a_newer_python_says_which():
          Python>=3.14,<3.15, we can conclude that ha-mcp==9.5.0 cannot be used."""
     got = checkup.explain_stderr(text, uvx("ha-mcp@latest"), "it exits before answering")
     assert "needs Python 3.14 or newer" in got.problem and '"--python", "3.14"' in got.fix
+
+
+# --- what changed since the last checkup ---------------------------------------------
+
+
+def again(home, capsys, tools, version="1", *flags, mode="ok", **env):
+    """One checkup of a server installed in Cursor that offers these tools."""
+    (home / ".cursor").mkdir(exist_ok=True)
+    server = entry(mode, version, env={"T_TOOLS": ",".join(tools), **env})
+    (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {"s": server}}))
+    main(["checkup", "--json", *flags])
+    [got] = json.loads(capsys.readouterr().out)
+    return got["status"], " ".join(p["problem"] for p in got["problems"])
+
+
+def test_lost_tools_are_named_once(home, capsys):
+    assert again(home, capsys, "abcdef", "3.0") == ("ok", "")
+    status, says = again(home, capsys, "a", "2.0")
+    assert status == "warning"
+    assert "5 tools it had are gone (b, c, d and 2 more): it had 6, now 1" in says
+    assert "from version 3.0 back to 2.0" in says
+    assert again(home, capsys, "a", "2.0") == ("ok", "")
+
+
+def test_new_tools_and_newer_versions_are_fine(home, capsys):
+    again(home, capsys, "ab", "1.9")
+    assert again(home, capsys, "bac", "1.10") == ("ok", "")
+
+
+def test_an_older_version_with_the_same_tools_is_a_warning(home, capsys):
+    again(home, capsys, "ab", "1.10")
+    status, says = again(home, capsys, "ab", "1.9")
+    assert status == "warning" and "from version 1.10 back to 1.9" in says
+
+
+def test_a_broken_run_does_not_forget_the_tools(home, capsys):
+    again(home, capsys, "ab")
+    assert again(home, capsys, "ab", mode="mcp2")[0] == "broken"
+    assert again(home, capsys, "ab") == ("ok", "")
+    assert "gone (b)" in again(home, capsys, "a")[1]
+
+
+def test_no_history_neither_reads_nor_writes(home, capsys):
+    again(home, capsys, "ab", "1", "--no-history")
+    assert not history.file().exists()
+    again(home, capsys, "ab")
+    before = history.file().read_text()
+    assert again(home, capsys, "a", "1", "--no-history") == ("ok", "")
+    assert history.file().read_text() == before
+
+
+def test_a_named_config_file_is_not_remembered(home, capsys, tmp_path):
+    run(capsys, {"s": entry()}, tmp_path)
+    assert not history.file().exists()
+
+
+def test_the_saved_file_holds_no_settings(home, capsys):
+    again(home, capsys, ["a", "tool-hunter2-very-secret"], API_KEY="hunter2-very-secret")
+    text = history.file().read_text()
+    assert "hunter2" not in text and FIXTURE not in text and "API_KEY" not in text
+    if os.name != "nt":
+        assert history.file().stat().st_mode & 0o077 == 0
+
+
+@pytest.mark.parametrize("text", ["", "[]", "{", '{"servers": []}', '{"servers": {"Cursor: s": {"tools": "ab"}}}',
+                                  '{"servers": {"Cursor: s": {"tools": [1, null], "version": 3, "date": 4}}}'])
+def test_a_damaged_file_is_ignored_and_replaced(home, capsys, text):
+    history.file().parent.mkdir(parents=True)
+    history.file().write_text(text)
+    assert "gone" not in again(home, capsys, "ab")[1]
+    assert "gone (b)" in again(home, capsys, "a")[1]
+
+
+def test_an_unwritable_folder_does_not_stop_the_checkup(home, capsys):
+    history.file().parent.parent.mkdir(parents=True)
+    history.file().parent.write_text("a file where the folder should be")
+    assert again(home, capsys, "ab") == ("ok", "")
+
+
+def test_checking_one_server_keeps_the_others(home):
+    history.update([("a", {"version": "1", "tools": ["x"]}), ("b", {"version": "1", "tools": ["y"]})])
+    history.update([("a", {"version": "1", "tools": ["x"]})])
+    assert history.update([("b", {"version": "1", "tools": []})])
+
+
+def test_two_servers_under_one_key_are_left_out(home):
+    twice = [("a", {"version": "1", "tools": ["x"]}), ("a", {"version": "1", "tools": ["y"]})]
+    assert history.update(twice) == {} and history.update(twice) == {}

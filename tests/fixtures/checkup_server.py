@@ -53,9 +53,12 @@ for line in sys.stdin:
             send({"id": 99, "method": "ping"})
             assert json.loads(sys.stdin.readline()) == {"jsonrpc": "2.0", "id": 99, "result": {}}
         send({"id": message["id"], "result": {
-            "protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "t", "version": "1"}}})
+            "protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "t", "version": sys.argv[2] if mode == "ok" and len(sys.argv) > 2 else "1"}}})
     elif method == "tools/list":
-        if mode == "null":
+        if os.environ.get("T_TOOLS"):
+            names = os.environ["T_TOOLS"].split(",")
+            send({"id": message["id"], "result": {"tools": [tool(n, {"type": "string"}) for n in names]}})
+        elif mode == "null":
             send({"id": message["id"], "result": {"tools": [tool("run", {"type": "string", "default": None})]}})
         elif not message["params"].get("cursor"):
             send({"id": message["id"], "result": {"tools": [tool("a", {"type": "string"})], "nextCursor": "2"}})
