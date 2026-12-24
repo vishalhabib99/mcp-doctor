@@ -65,3 +65,14 @@ def test_installed_reports_what_was_resolved_not_the_latest(monkeypatch):
 def test_an_unknown_version_is_left_out(monkeypatch, stdout):
     monkeypatch.setattr(run.subprocess, "run", lambda cmd, **k: run.subprocess.CompletedProcess(cmd, 1, stdout=stdout))
     assert run.installed({"name": "x"}, "3.13") == {}
+
+
+def test_a_dotted_package_name_is_matched(monkeypatch, tmp_path):
+    # awslabs.aws-api-mcp-server is listed as awslabs-aws-api-mcp-server.
+    info = tmp_path / "awslabs_thing-1.2.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: awslabs.thing\nVersion: 1.2\n")
+    real = run.subprocess.run
+    monkeypatch.setattr(run.subprocess, "run", lambda cmd, **k: real(
+        [run.sys.executable, *cmd[cmd.index("-c"):]], stdout=k["stdout"], text=True, env={**k["env"], "PYTHONPATH": str(tmp_path)}))
+    assert run.installed({"name": "awslabs-thing"}, "3.13")["installed"] == "1.2"

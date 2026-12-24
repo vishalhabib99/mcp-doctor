@@ -58,8 +58,8 @@ def checkup(servers: list[dict], python: str, timeout: int) -> dict[str, dict]:
 def installed(server: dict, python: str) -> dict:
     """The versions a fresh install really resolves to. uvx can fall back to an
     older release without saying so, so PyPI's latest isn't proof of what ran."""
-    code = ("import importlib.metadata as m, json, sys\n"
-            "have = {d.metadata['Name'].lower().replace('_', '-'): d.version for d in m.distributions()}\n"
+    code = ("import importlib.metadata as m, json, re, sys\n"
+            "have = {re.sub('[-_.]+', '-', d.metadata['Name']).lower(): d.version for d in m.distributions()}\n"
             "print(json.dumps([have.get(n) for n in sys.argv[1:]]))")
     env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "TMPDIR") if k in os.environ}
     try:
