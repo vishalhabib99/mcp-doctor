@@ -40,7 +40,15 @@ def tool(name, prop):
 for line in sys.stdin:
     message = json.loads(line)
     method = message.get("method")
-    if method == "initialize":
+    if mode in ("modern", "refuses"):
+        meta = (message.get("params") or {}).get("_meta") or {}
+        if mode == "refuses" or meta.get("io.modelcontextprotocol/protocolVersion") != "2026-07-28" or \
+                "io.modelcontextprotocol/clientCapabilities" not in meta:
+            send({"id": message["id"], "error": {"code": -32602, "message": f"no {method} here"}})
+            continue
+    if method == "server/discover":
+        send({"id": message["id"], "result": {"resultType": "complete", "supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}}}})
+    elif method == "initialize":
         if mode == "asks":
             send({"id": 99, "method": "ping"})
             assert json.loads(sys.stdin.readline()) == {"jsonrpc": "2.0", "id": 99, "result": {}}

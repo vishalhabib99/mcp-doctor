@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 PROTOCOL_VERSION = "2025-06-18"
+MODERN_VERSION = "2026-07-28"  # no handshake; every request says who is asking
 DEFAULT_TIMEOUT = 60.0
 MAX_PAGES = 50
 MAX_BODY = 20_000_000
@@ -442,6 +443,8 @@ def clean(text: str, server: Server) -> str:
 
 
 class Failure(Exception):
+    refused = False  # it answered, but turned the request down
+
     def __init__(self, status: str, problem: str, fix: str = ""):
         super().__init__(problem)
         self.status, self.problem, self.fix = status, problem, fix
@@ -696,6 +699,7 @@ class HttpLink:
         self.session: dict[str, str] = {}
         self.opener = urllib.request.build_opener(_NoRedirect)
         self.tried_mac_roots = False
+        self.modern = False
 
     def _open(self, body: bytes | None, method: str):
         # Session headers win; the user's own win over our defaults.
@@ -731,7 +735,9 @@ class HttpLink:
                 reply = _as_message(response.read(MAX_BODY).decode("utf-8", "replace"))
         except urllib.error.HTTPError as e:
             e.close()
-            raise self._http_failure(e.code) from None
+            failure = self._http_failure(e.code)
+            failure.refused = e.code in (400, 404)
+            raise failure from None
         except urllib.error.URLError as e:
             raise self._network_failure(e.reason) from None
         except (OSError, ValueError) as e:
@@ -789,7 +795,7 @@ class HttpLink:
         return Failure(BROKEN, clean(f"can't connect: {reason}", self.server), "check the url and your connection")
 
     def close(self):
-        if self.session:
+        if self.session and not self.modern:  # the newer protocol has no session to end
             self.deadline = min(self.deadline, time.monotonic() + 3)
             try:
                 self._open(None, "DELETE").close()
@@ -945,22 +951,18 @@ def _check(server: Server, timeout: float) -> Result:
     link = None
     try:
         link = (HttpLink if server.url else StdioLink)(server, started + timeout)
-        hello = link.request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-            "protocolVersion": PROTOCOL_VERSION, "capabilities": {},
-            "clientInfo": {"name": "mcp-doctor-checkup", "version": "1"}}})
-        info = _result(hello, "initialize", server)
-        if isinstance(link, HttpLink) and isinstance(info.get("protocolVersion"), str):
-            link.session["MCP-Protocol-Version"] = info["protocolVersion"]
-        link.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        info, meta = _greet(link, server)
         seconds = time.monotonic() - started
         tools: list[dict] = []
         capabilities = info.get("capabilities")
         if isinstance(capabilities, dict) and capabilities.get("tools") is not None:
             cursor = None
             for page in range(MAX_PAGES):
-                params = {"cursor": cursor} if cursor else {}
+                params = {**meta, "cursor": cursor} if cursor else meta
+                if meta and isinstance(link, HttpLink):
+                    link.session["Mcp-Method"] = "tools/list"
                 reply = _result(link.request(
-                    {"jsonrpc": "2.0", "id": page + 2, "method": "tools/list", "params": params}), "tools/list", server)
+                    {"jsonrpc": "2.0", "id": page + 3, "method": "tools/list", "params": params}), "tools/list", server)
                 listed = reply.get("tools")
                 tools += [t for t in listed if isinstance(t, dict)] if isinstance(listed, list) else []
                 cursor = reply.get("nextCursor")
@@ -983,12 +985,44 @@ def _check(server: Server, timeout: float) -> Result:
             link.close()
 
 
+def _greet(link: StdioLink | HttpLink, server: Server) -> tuple[dict, dict]:
+    """What the server says about itself, and the params every later request needs.
+
+    A server that speaks only the 2026-07-28 protocol turns `initialize` down, so ask it
+    again the newer way before calling it broken."""
+    client = {"name": "mcp-doctor-checkup", "version": "1"}
+    http = isinstance(link, HttpLink)
+    try:
+        info = _result(link.request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": PROTOCOL_VERSION, "capabilities": {}, "clientInfo": client}}), "initialize", server)
+    except Failure as first:
+        if not first.refused:
+            raise
+        meta = {"_meta": {"io.modelcontextprotocol/protocolVersion": MODERN_VERSION,
+                          "io.modelcontextprotocol/clientInfo": client,
+                          "io.modelcontextprotocol/clientCapabilities": {}}}
+        if http:
+            link.modern = True
+            link.session = {"MCP-Protocol-Version": MODERN_VERSION, "Mcp-Method": "server/discover"}
+        try:
+            return _result(link.request({"jsonrpc": "2.0", "id": 2, "method": "server/discover", "params": meta}),
+                           "server/discover", server), meta
+        except Failure:
+            raise first from None
+    if http and isinstance(info.get("protocolVersion"), str):
+        link.session["MCP-Protocol-Version"] = info["protocolVersion"]
+    link.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+    return info, {}
+
+
 def _result(reply: dict, method: str, server: Server) -> dict:
     if isinstance(reply.get("result"), dict):
         return reply["result"]
     error = reply.get("error")
     text = error.get("message") if isinstance(error, dict) else "no result"
-    raise Failure(BROKEN, f"it answers `{method}` with an error: {clean(str(text), server)[:200]}", "")
+    failure = Failure(BROKEN, f"it answers `{method}` with an error: {clean(str(text), server)[:200]}", "")
+    failure.refused = True
+    raise failure
 
 
 # --- output ------------------------------------------------------------------------
