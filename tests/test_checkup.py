@@ -639,6 +639,37 @@ def test_lost_tools_are_named_once(home, capsys):
     assert again(home, capsys, "a", "2.0") == ("ok", "")
 
 
+def test_the_first_checkup_says_it_had_nothing_to_compare_with(home, capsys):
+    again(home, capsys, "ab", "1", "--no-history")
+    main(["checkup", "--no-history"])
+    assert "First checkup" not in capsys.readouterr().out
+    main(["checkup"])
+    assert "First checkup of 1 server: nothing earlier to compare with" in capsys.readouterr().out
+    main(["checkup"])
+    assert "First checkup" not in capsys.readouterr().out
+
+
+def test_json_marks_servers_seen_for_the_first_time(home, capsys):
+    (home / ".cursor").mkdir()
+
+    def seen(*names, flags=()):
+        (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {n: entry() for n in names}}))
+        main(["checkup", "--json", *flags])
+        return {r["name"]: r["first_seen"] for r in json.loads(capsys.readouterr().out)}
+
+    assert seen("a", flags=["--no-history"]) == {"a": None}
+    assert seen("a") == {"a": True}
+    assert seen("a", "b") == {"a": False, "b": True}
+
+
+def test_no_promise_to_compare_when_nothing_could_be_saved(home, capsys):
+    history.file().parent.parent.mkdir(parents=True)
+    history.file().parent.write_text("a file where the folder should be")
+    again(home, capsys, "ab")
+    main(["checkup"])
+    assert "First checkup" not in capsys.readouterr().out
+
+
 def test_new_tools_and_newer_versions_are_fine(home, capsys):
     again(home, capsys, "ab", "1.9")
     assert again(home, capsys, "bac", "1.10") == ("ok", "")

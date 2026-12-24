@@ -78,6 +78,7 @@ class Result:
     listed: list[dict] = field(default_factory=list)  # the definitions themselves, for `mcp-doctor slim`
     version: str | None = None  # the one the server reports
     complete: bool = True  # False when the tool list was cut off at MAX_PAGES
+    first_seen: bool | None = None  # True when no earlier checkup could be compared; None when history wasn't used
 
 
 # --- finding the configs -----------------------------------------------------------
@@ -1053,7 +1054,12 @@ def note_changes(results: list[Result]) -> None:
         "version": r.version,
         "tools": list(dict.fromkeys(clean(t["name"], r.server)[:200] for t in r.listed if isinstance(t.get("name"), str))),
     }) for r in working]
-    for i, change in history.update(seen).items():
+    before = history.load()
+    worse = history.update(seen)
+    after = history.load()  # what was really saved: not every server is, and the file may be unwritable
+    for r, (name, _) in zip(working, seen):
+        r.first_seen = name in after and not history.usable(before.get(name))
+    for i, change in worse.items():
         working[i].problems.append((clean(change, working[i].server),
                                     "if you didn't change its settings, check which version your app installs"))
         working[i].status = WARN
@@ -1100,6 +1106,10 @@ def render(results: list[Result], color: bool) -> str:
     tokens = sum(r.tokens or 0 for r in results)
     if tokens:
         out.append(f"Tool definitions add up to about {tokens:,} tokens an agent may load before you type anything.")
+    new = sum(bool(r.first_seen) for r in results)
+    if new:
+        out.append(f"First checkup of {_count(new, 'server')}: nothing earlier to compare with, so tools already missing "
+                   "wouldn't show. The next one compares with today.")
     if counts[BROKEN] or counts[WARN]:
         out.append("Something here wrong, or not explained? https://github.com/vishalhabib99/mcp-doctor/issues")
     return "\n".join(out)
@@ -1109,6 +1119,7 @@ def to_dict(results: list[Result]) -> list[dict]:
     return [{
         "name": clean(r.server.name, r.server), "apps": r.server.apps, "status": r.status,
         "problems": [{"problem": p, "fix": f} for p, f in r.problems],
+        "first_seen": r.first_seen,
         "tools": r.tools, "approx_tokens": r.tokens,
         "start_seconds": None if r.seconds is None else round(r.seconds, 2),
     } for r in results]
