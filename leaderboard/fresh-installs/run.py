@@ -33,7 +33,7 @@ PYTHONS = ("3.12", "3.13")
 OLD_PYTHON = re.compile(r"^it can't be installed: it needs Python \d")
 # Causes that are the package's own, whatever the user's setup.
 PACKAGE_FAULT = re.compile(
-    r"^it was written for mcp 1\.x|^the Python package `|^it can't be installed: it needs "
+    r"^it was written for mcp 1\.x|^it uses an older mcp that doesn't work with pydantic|^the Python package `|^it can't be installed: it needs "
     r"|^it exits before answering: (ImportError|ModuleNotFoundError|AttributeError)\b")
 
 
@@ -89,6 +89,25 @@ def settle(runs: list[dict]) -> dict:
     return {"status": "unsettled"}
 
 
+def repair(server: dict, python: str) -> list[str] | None:
+    """The options `checkup --fix` adds to get this server started, or None. Runs the real command."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "mcp.json"
+        before = config([server], python)
+        path.write_text(json.dumps(before))
+        env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "TMPDIR") if k in os.environ}
+        env.update(DO_NOT_TRACK="1", BROWSER="/bin/false", XDG_STATE_HOME=tmp)
+        try:
+            done = subprocess.run(
+                [sys.executable, "-m", "mcp_doctor.cli", "checkup", "--config", str(path), "--fix", "--yes", "--timeout", "120"],
+                stdout=subprocess.DEVNULL, env=env, cwd=tmp, timeout=600)
+            args = json.loads(path.read_text())["mcpServers"][server["name"]]["args"]
+        except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+            return None
+    old = before["mcpServers"][server["name"]]["args"]
+    return args[:len(args) - len(old)] or None if done.returncode == 0 else None
+
+
 def fetch(url: str):
     try:
         with urllib.request.urlopen(url, timeout=15) as response:
@@ -122,8 +141,10 @@ def main() -> int:
             old = before.get(s["name"], {})
             row["since"] = old.get("since", today) if old.get("status") == "fails" else today
             row.update({k: s[k] for k in ("note", "link") if k in s})
+            row["repair"] = repair(s, row["python"])
         rows.append(row)
-        print(f"{row['status']:<10} {row['name']} {row.get('installed')} (latest {row['version']}, mcp {row.get('mcp')})  {row.get('reason', '')}")
+        print(f"{row['status']:<10} {row['name']} {row.get('installed')} (latest {row['version']}, mcp {row.get('mcp')})  {row.get('reason', '')}"
+              + (f"  repair: {row['repair']}" if "repair" in row else ""))
         if row["status"] != "starts":  # what each Python said, to judge a result by hand
             for python, r in zip(PYTHONS, runs[s["name"]]):
                 print(f"           {python}: {r['status']}: {'; '.join(p['problem'] for p in r['problems'])[:300]}")

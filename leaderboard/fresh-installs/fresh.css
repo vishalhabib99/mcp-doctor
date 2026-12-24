@@ -9,6 +9,7 @@
 .fail p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .fail .meta, .names { color: var(--text-dim); }
 .fail .meta { font-size: 0.9rem; }
+.fail .repair { margin: 8px 0; padding-left: 12px; border-left: 3px solid var(--grade-a); }
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 8px 12px 8px 0; border-top: 1px solid var(--border); vertical-align: top; }
