@@ -1039,7 +1039,7 @@ def note_changes(results: list[Result]) -> None:
     def key(server: Server) -> str:
         label = clean(f"{server.apps[0]}: {server.name}", server)
         if server.apps[0].startswith("this project"):  # another folder can have a server with the same name
-            label += " #" + hashlib.sha256(str(server.cwd).encode("utf-8", "replace")).hexdigest()[:12]
+            label += " #" + hashlib.sha256(str(Path.cwd()).encode("utf-8", "replace")).hexdigest()[:12]
         return label
 
     seen = [(key(r.server), {

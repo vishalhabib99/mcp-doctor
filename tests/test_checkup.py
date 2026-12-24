@@ -724,3 +724,15 @@ def test_two_projects_with_the_same_server_name_are_kept_apart(home, capsys, tmp
     assert [project("one", "abc"), project("two", "a"), project("one", "abc")] == ["ok"] * 3
     assert project("one", "a") == "warning"
     assert "one" not in "".join(history.load())
+
+
+def test_remote_servers_in_two_projects_are_kept_apart(home, tmp_path, monkeypatch):
+    def seen(folder, tools):
+        (tmp_path / folder).mkdir(exist_ok=True)
+        monkeypatch.chdir(tmp_path / folder)
+        server = checkup.Server("s", ["this project"], url="https://example.test/mcp")
+        result = checkup.Result(server, "ok", tools=len(tools), listed=[{"name": t} for t in tools])
+        checkup.note_changes([result])
+        return result.status
+
+    assert [seen("one", "abc"), seen("two", "a"), seen("one", "abc"), seen("one", "a")] == ["ok", "ok", "ok", "warning"]
