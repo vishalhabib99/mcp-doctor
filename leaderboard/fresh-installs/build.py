@@ -44,6 +44,9 @@ def failure(r: dict) -> str:
     out = [f"<h3>{escape(r['name'])} {escape(r.get('installed') or r.get('version') or '')}</h3>"]
     reason = r["reason"][:1].upper() + r["reason"][1:] + "."
     out.append(f"<p>{escape(' '.join(filter(None, [reason, r.get('note')])))}</p>")
+    if r.get("repair"):
+        options = escape(", ".join(json.dumps(o) for o in r["repair"]))
+        out.append(f'<p class="repair"><strong>It starts with</strong> <code>{options}</code> at the front of <code>args</code>.</p>')
     if r.get("installed"):
         got = f"Installed: {r['name']} {r['installed']}"
         if r.get("version") and r["version"] != r["installed"]:
@@ -54,6 +57,15 @@ def failure(r: dict) -> str:
         meta += f' · <a href="{escape(r["link"])}">{"Reported" if "/issues/" in r["link"] else "Repo"}</a>'
     out.append(f'<p class="meta">{meta}</p>')
     return f'<div class="fail">{"".join(out)}</div>'
+
+
+def repairable(servers: list[dict]) -> str:
+    fails = [r for r in servers if r["status"] == "fails"]
+    n = sum(bool(r.get("repair")) for r in fails)
+    if not n:
+        return ""
+    return (f"<p>{n} of these {len(fails)} {'starts' if n == 1 else 'start'} again with a small change to your config. "
+            "The command above makes it for you, and we use it to test each repair.</p>")
 
 
 def row(r: dict) -> str:
@@ -77,6 +89,7 @@ def page(template: str, data: dict) -> str:
         "legend": legend(servers),
         "total": str(len(servers)),
         "dots": "".join(f'<i class="{r["status"]}" title="{escape(r["name"])}"></i>' for r in order),
+        "repairable": repairable(servers),
         "fails": "".join(failure(r) for r in servers if r["status"] == "fails") or "<p>None right now.</p>",
         "rows": "".join(row(r) for r in servers),
     }
@@ -100,7 +113,7 @@ def card(data: dict, path: Path) -> None:
             draw.rounded_rectangle(box, 5, outline="#6e7681", width=3)
         else:
             draw.rounded_rectangle(box, 5, fill="#f85149" if r["status"] == "fails" else "#3fb950")
-    draw.text((70, 490), "Check yours:  uvx mcp-server-lint@latest checkup", font=ImageFont.load_default(36), fill="#f0f6fc")
+    draw.text((70, 490), "Repair yours:  uvx mcp-server-lint@latest checkup --fix", font=ImageFont.load_default(36), fill="#f0f6fc")
     draw.text((70, 552), f"mcp-doctor · checked {day(data['checked'])}", font=ImageFont.load_default(28), fill="#9198a1")
     image.save(path, optimize=True)
 

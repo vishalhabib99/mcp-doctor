@@ -33,9 +33,15 @@ def home(tmp_path, monkeypatch):
         #!{sys.executable}
         import os, sys
         args = sys.argv[1:]
-        name = next(a for a in args if a in ("old", "both", "never", "fine", "nokey"))
+        name = next(a for a in args if a in ("old", "both", "never", "fine", "nokey", "pinned", "three"))
         if name == "both" and "3.13" not in args:
             sys.exit("No solution found when resolving: the current Python version (3.12) does not satisfy Python>=3.13")
+        if name == "three" and "3.13" not in args:
+            sys.exit("No solution found when resolving: the current Python version (3.12) does not satisfy Python>=3.13")
+        if name in ("pinned", "three") and "pydantic<2.14" not in args:
+            sys.exit("ImportError: cannot import name 'eval_type_backport' from 'pydantic._internal._typing_extra' (/x.py)")
+        if name == "pinned":
+            name = "fine"
         if name == "never" or name != "fine" and "mcp<2" not in args:
             sys.exit("ModuleNotFoundError: No module named 'mcp.server.fastmcp'")
         if name == "nokey":
@@ -390,3 +396,19 @@ def test_the_question_names_the_claude_code_folder(home, capsys):
     assert main(["checkup", "--fix", "--yes"]) == 0
     out = capsys.readouterr().out
     assert f"s in Claude Code for {a}:" in out and f"s in Claude Code for {b}:" in out
+
+
+@posix
+@pytest.mark.parametrize("server, expected", [
+    ("pinned", ["--with", "pydantic<2.14"]),
+    ("three", ["--with", "mcp<2", "--with", "pydantic<2.14", "--python", "3.13"])])
+def test_an_old_mcp_that_breaks_with_new_pydantic_is_repaired(home, server, expected):
+    path = cursor(home, config(s=[server]))
+    assert main(["checkup", "--fix", "--yes"]) == 0
+    assert args(path) == [*expected, server]
+
+
+def test_the_pydantic_fix_outside_uvx_is_advice_only():
+    text = "ImportError: cannot import name 'eval_type_backport' from 'pydantic._internal._typing_extra'"
+    failure = checkup.explain_stderr(text, checkup.Server("s", ["Cursor"], command="python"), "it exits")
+    assert "install `pydantic<2.14`" in failure.fix and failure.repair is None

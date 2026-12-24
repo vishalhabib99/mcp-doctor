@@ -28,13 +28,14 @@
 
   <main>
     <section class="own">
-      <h2>Check the servers on your machine</h2>
-      <pre class="badge-snippet">uvx mcp-server-lint@latest checkup</pre>
-      <p>It finds the servers in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex, starts each one without calling a tool, and tells you what's broken and how to fix it. <a href="https://github.com/vishalhabib99/mcp-doctor#checkup">What it does and doesn't touch</a>.</p>
+      <h2>Check and repair the servers on your machine</h2>
+      <pre class="badge-snippet">uvx mcp-server-lint@latest checkup --fix</pre>
+      <p>It finds the servers in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex, starts each one without calling a tool, and tells you what's broken. If it knows a repair, it tries it first, then asks before it edits your config. <a href="https://github.com/vishalhabib99/mcp-doctor#checkup">What it does and doesn't touch</a>.</p>
     </section>
 
     <section aria-labelledby="fails-heading">
       <h2 id="fails-heading">Fail on a fresh install</h2>
+      <!--repairable-->
       <!--fails-->
     </section>
 
@@ -53,6 +54,7 @@
         <li>The list is the 50 most-downloaded PyPI packages with "mcp" in the name on December 1, 2026, after removing SDKs, clients and frameworks by hand.</li>
         <li>A server counts as failing only when the cause is in the package itself, on Linux, on each of Python 3.12 and 3.13 that it supports. Servers that need a key get a made-up one, so some list fewer tools here than they would for you.</li>
         <li>Each result records the version that was really installed, which isn't always the latest one on PyPI, and the version of the <code>mcp</code> package it got.</li>
+        <li>A repair is shown only when <code>checkup --fix</code> got that server started on the newest Python we tried. It can still need a real key or account from you.</li>
         <li>Downloads are per month and include automated installs, so they aren't a count of people.</li>
         <li>Starting says nothing about how well the tools work.</li>
       </ul>

@@ -117,3 +117,33 @@ def test_the_preview_image_has_the_size_the_page_promises(tmp_path):
     image = pytest.importorskip("PIL.Image")
     build.card(DATA, tmp_path / "card.png")
     assert image.open(tmp_path / "card.png").size == (1200, 630)
+
+
+def test_every_crash_checkup_can_name_is_still_counted_as_the_packages_fault():
+    from mcp_doctor import checkup
+
+    server = checkup.Server("s", ["x"], command="uvx")
+    for text in ("ModuleNotFoundError: No module named 'mcp.server.fastmcp'",
+                 "ImportError: cannot import name 'eval_type_backport' from 'pydantic._internal._typing_extra' (/x.py)"):
+        assert run.PACKAGE_FAULT.search(checkup.explain_stderr(text, server, "it exits before answering").problem)
+
+
+@pytest.mark.parametrize("code, added, expected", [
+    (0, ["--with", "mcp<2"], ["--with", "mcp<2"]), (1, [], None), (1, ["--with", "mcp<2"], None), (0, [], None)])
+def test_a_repair_counts_only_when_the_real_command_got_it_working(monkeypatch, code, added, expected):
+    def fake(command, **kwargs):
+        path = Path(command[command.index("--config") + 1])
+        data = json.loads(path.read_text())
+        data["mcpServers"]["s"]["args"][:0] = added
+        path.write_text(json.dumps(data))
+        return run.subprocess.CompletedProcess(command, code)
+    monkeypatch.setattr(run.subprocess, "run", fake)
+    assert run.repair({"name": "s"}, "3.13") == expected
+
+
+def test_the_page_shows_only_repairs_that_worked():
+    fails = [dict(DATA["servers"][2], name=n, repair=r) for n, r in (("a", ["--with", "mcp<2"]), ("b", None))]
+    html = build.page((HERE / "index.html").read_text(), {**DATA, "servers": fails})
+    assert "1 of these 2 starts again" in html and html.count('class="repair"') == 1
+    assert "&quot;--with&quot;, &quot;mcp&lt;2&quot;" in html
+    assert "start again" not in build.page((HERE / "index.html").read_text(), DATA)
