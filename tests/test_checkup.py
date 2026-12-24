@@ -493,3 +493,75 @@ def test_an_extensions_empty_choices_are_kept(home):
     add_extension(home, "b", {"server": {"mcp_config": config}, "user_config": options},
                   {"isEnabled": True, "userConfig": {"dirs": [], "name": ""}})
     assert [s.args for s in checkup.extension_servers(home)] == [[], ["--name="]]
+
+
+def uvx(*args, **env):
+    return checkup.Server("s", ["app"], command="uvx", args=list(args), env=env)
+
+
+@pytest.fixture
+def fake_uvx(home, monkeypatch):
+    """held_back() with a chosen installed version, Python and PyPI answer. Records PyPI lookups."""
+    asked = []
+    for key in [k for k in os.environ if k.startswith("UV_")]:
+        monkeypatch.delenv(key)
+    monkeypatch.setattr(checkup.shutil, "which", lambda name, path=None: "/bin/uvx")
+
+    def use(installed, python, latest, requires):
+        monkeypatch.setattr(checkup.subprocess, "run", lambda cmd, **k: subprocess.CompletedProcess(
+            cmd, 0, stdout=json.dumps([installed, python])))
+        monkeypatch.setattr(checkup, "_pypi_latest", lambda name: asked.append(name) or {
+            "version": latest, "requires_python": requires})
+        return asked
+    return use
+
+
+def test_an_old_release_held_back_by_python_is_named(fake_uvx):
+    fake_uvx("3.5.1", [3, 12, 4], "9.5.0", "<3.15,>=3.14")
+    problem, fix = checkup.held_back(uvx("ha-mcp"))
+    assert "runs 3.5.1, but 9.5.0 is out" in problem and "needs Python 3.14 or newer" in problem and "got 3.12" in problem
+    assert fix == 'put `"--python", "3.14"` at the start of `args`'
+    assert "in place of" in checkup.held_back(uvx("--python", "3.12", "ha-mcp"))[1]
+
+
+def test_a_patch_level_bound_points_at_the_next_minor(fake_uvx):
+    fake_uvx("2026.11.11", [3, 11, 2], "2026.12.18", ">=3.11.5")
+    assert '"3.12"' in checkup.held_back(uvx("mcp-server-fetch"))[1]
+
+
+@pytest.mark.parametrize("installed, python, latest, requires", [
+    ("9.5.0", [3, 14, 0], "9.5.0", ">=3.14"),  # up to date
+    ("0.1.0", [3, 13, 1], "0.3.0", ">=3.12"),  # old for another reason, so Python isn't the fix
+    ("1.0", [3, 14, 0], "1.1", "~=3.12.0"),    # uv ignores the upper bound
+    ("1.0", [3, 10, 0], "1.1", None),
+])
+def test_no_finding_unless_python_is_the_cause(fake_uvx, installed, python, latest, requires):
+    fake_uvx(installed, python, latest, requires)
+    assert checkup.held_back(uvx("x")) is None
+
+
+@pytest.mark.parametrize("server", [
+    uvx("x==1.0"), uvx("x@1.0"), uvx("--from", "git+https://github.com/a/b", "x"), uvx("--from", "./x", "x"),
+    uvx("--index", "https://pypi.corp.example", "x"), uvx("--index-url=https://pypi.corp.example", "x"),
+    uvx("x", UV_INDEX_URL="https://pypi.corp.example"), uvx("x", UV_DEFAULT_INDEX="https://pypi.corp.example"), uvx(),
+])
+def test_pypi_is_not_asked_about_a_pinned_or_private_package(fake_uvx, server):
+    asked = fake_uvx("1.0", [3, 10, 0], "2.0", ">=3.12")
+    assert checkup.held_back(server) is None and asked == []
+
+
+def test_pypi_is_not_asked_when_uv_has_its_own_config(fake_uvx, home):
+    asked = fake_uvx("1.0", [3, 10, 0], "2.0", ">=3.12")
+    assert checkup.held_back(uvx("--from", "x[cli]", "x-mcp"))
+    (home / ".config" / "uv").mkdir(parents=True)
+    (home / ".config" / "uv" / "uv.toml").write_text("")
+    assert checkup.held_back(uvx("x")) is None and asked == ["x"]
+
+
+@pytest.mark.parametrize("before, after", [("ok", "warning"), ("broken", "broken")])
+def test_a_held_back_server_is_a_warning_and_a_crash_stays_first(monkeypatch, before, after):
+    first = [("it crashes", "")] if before == "broken" else []
+    monkeypatch.setattr(checkup, "_check", lambda s, t: checkup.Result(s, before, list(first)))
+    monkeypatch.setattr(checkup, "held_back", lambda s: ("old", "fix"))
+    got = checkup.check(uvx("x"), 1)
+    assert (got.status, got.problems) == (after, [*first, ("old", "fix")])
