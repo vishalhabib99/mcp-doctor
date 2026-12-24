@@ -105,6 +105,25 @@ def test_a_changed_list_is_read_again(client):
     assert '"new-tool"' in c.text("find_tools", {"query": "appeared"})[0]
 
 
+NEW = {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "1"},
+                 "io.modelcontextprotocol/clientCapabilities": {}}}
+
+
+def test_the_newer_protocol_gets_its_required_fields(client):
+    c = client()
+    got = c.ask("tools/list", NEW)
+    assert len(got.pop("tools")) == 3 and got == {"resultType": "complete", "ttlMs": 5000, "cacheScope": "private"}
+    assert c.call("find_tools", {"query": "mail"}, **NEW)["resultType"] == "complete"
+    assert c.call("call_tool", {"name": "send-mail", "arguments": {}}, **NEW)["resultType"] == "complete"
+    assert "resultType" not in c.call("find_tools", {"query": "mail"})  # an older client
+
+
+def test_asking_for_the_list_again_reads_it_again(client):
+    c = client()
+    for expected in ("The 63 tools", "The 63 tools", "The 64 tools"):  # the server adds one and says nothing
+        assert expected in c.ask("tools/list")["tools"][0]["description"]
+
+
 def test_everything_else_passes_through(client):
     assert client().ask("resources/list") == {"echo": "resources/list"}
 

@@ -4,9 +4,13 @@ import sys
 
 count = int(sys.argv[1]) if len(sys.argv) > 1 else 60
 extra = []
+new = False  # the last request used the 2026-07-28 protocol
+lists = 0
 
 
 def send(message):
+    if new and "result" in message:
+        message["result"] = {"resultType": "complete", **message["result"]}
     print(json.dumps({"jsonrpc": "2.0", **message}), flush=True)
 
 
@@ -30,12 +34,17 @@ def tools():
 for line in sys.stdin:
     m = json.loads(line)
     method, params = m.get("method"), m.get("params") or {}
+    new = "io.modelcontextprotocol/protocolVersion" in (params.get("_meta") or {})
     if method == "initialize":
         send({"id": m["id"], "result": {"protocolVersion": "2025-06-18", "capabilities": {"tools": {"listChanged": True}},
                                         "serverInfo": {"name": "office", "version": "1"}}})
     elif method == "tools/list":
         all_tools, start = tools(), int(params.get("cursor") or 0)
-        send({"id": m["id"], "result": {"tools": all_tools[start:start + 25],
+        lists += not start
+        if lists == 3:
+            extra.append(tool("late-tool", "Turned up with no notice.", {}))
+            all_tools = tools()
+        send({"id": m["id"], "result": {"tools": all_tools[start:start + 25], **({"ttlMs": 5000, "cacheScope": "private"} if new else {}),
                                         **({"nextCursor": str(start + 25)} if start + 25 < len(all_tools) else {})}})
     elif method == "tools/call":
         if params["name"] == "filler-0":

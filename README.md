@@ -24,12 +24,13 @@ An agent is only as reliable as the tools it calls, and most MCP servers ship un
 
 **In use:** [jupyter-mcp-server](https://github.com/datalayer/jupyter-mcp-server/pull/488) (1.3K★) runs the Action on every PR, added after its maintainer asked for it. Fixes from mcp-doctor's findings have been merged upstream in [telegram-mcp](https://github.com/chigwell/telegram-mcp/pull/266) (111 tools in one PR), [davinci-resolve-mcp](https://github.com/samuelgursky/davinci-resolve-mcp/pull/274) (shipped as its own release) and [ha-mcp](https://github.com/homeassistant-ai/ha-mcp/pull/2327) (8.4K★), and at AI/Tech companies Microsoft ([AutoGenesis](https://github.com/microsoft/AutoGenesis/pull/33), [mcp-for-beginners](https://github.com/microsoft/mcp-for-beginners/pull/1213)), Google ([mcp-security](https://github.com/google/mcp-security/pull/323)), Amazon (AWS) ([sample-aws-genai-ops-demos](https://github.com/aws-samples/sample-aws-genai-ops-demos/pull/259)), NVIDIA ([aistore](https://github.com/NVIDIA/aistore/pull/395)), Intel ([dokimi](https://github.com/intel/dokimi/pull/243)), IBM ([Qiskit/mcp-servers](https://github.com/Qiskit/mcp-servers/pull/225)), Cisco ([mcp-scanner](https://github.com/cisco-ai-defense/mcp-scanner/pull/291)), Juniper (HPE) ([junos-mcp-server](https://github.com/Juniper/junos-mcp-server/pull/35)), Elastic ([relevance-studio](https://github.com/elastic/relevance-studio/pull/47)), UiPath ([uipath-dev-python](https://github.com/UiPath/uipath-dev-python/pull/144)) and AMD Research ([intellikit](https://github.com/AMDResearch/intellikit/pull/202)); [155 merged PRs · 154 fixes in 139 outside repos](https://github.com/vishalhabib99#-proof-from-outside).
 
-**Contents:** [Try it](#try-it-in-30-seconds) · [Checkup](#checkup) · [Why trust it](#why-trust-the-grade) · [Scan and fix](#lint-and-fix) · [GitHub Action](#github-action) · [pre-commit](#pre-commit-hook) · [Fuzz and verdict](#fuzz-and-verdict--launch-the-server-and-check-it) · [Guard](#guard--catch-tool-calls-that-report-success-but-didnt-work) · [Plugin](#plugin-for-claude-code-codex-and-cursor) · [What it checks](#what-it-checks) · [Security checks](#security-checks) · [Install](#install) · [Limitations](#known-limitations) · [Roadmap](#roadmap)
+**Contents:** [Try it](#try-it-in-30-seconds) · [Checkup](#checkup) · [Slim](#slim) · [Why trust it](#why-trust-the-grade) · [Scan and fix](#lint-and-fix) · [GitHub Action](#github-action) · [pre-commit](#pre-commit-hook) · [Fuzz and verdict](#fuzz-and-verdict--launch-the-server-and-check-it) · [Guard](#guard--catch-tool-calls-that-report-success-but-didnt-work) · [Plugin](#plugin-for-claude-code-codex-and-cursor) · [What it checks](#what-it-checks) · [Security checks](#security-checks) · [Install](#install) · [Limitations](#known-limitations) · [Roadmap](#roadmap)
 
 ## Try it in 30 seconds
 
 - **Check the servers you already use:** `uvx mcp-server-lint checkup` ([details](#checkup))
 - **See which popular servers fail today:** [fresh-install results for the 50 most-downloaded Python MCP servers](https://vishalhabib99.github.io/mcp-doctor/fresh-installs/), rechecked weekly
+- **See what your servers' tools cost in tokens:** `uvx mcp-server-lint slim` ([details](#slim))
 - **In your browser:** [check any MCP server](https://vishalhabib99.github.io/mcp-doctor/check/). Paste a GitHub repo, npm or PyPI name and get both grades in seconds. The real mcp-doctor runs in your browser (Pyodide); nothing is uploaded or run.
 - **No install, as a GitHub issue:** [open a scan request](https://github.com/vishalhabib99/mcp-doctor/issues/new?template=scan-request.yml) with your server's GitHub URL. A bot replies with the report in a few minutes. It reads the code only and never runs it. Security findings are posted as counts only, since the issue is public.
 - **CLI:** `pip install mcp-server-lint`, then `mcp-doctor path/to/your/server`
@@ -54,6 +55,30 @@ It reads the configs of Claude Code and its plugins, Claude Desktop, Cursor, VS 
 - **Not covered:** servers that come from account connectors or other apps' plugins, and the older SSE transport. It runs in your terminal, so a desktop app with a different `PATH` can still fail to find a program that checkup finds. Codex configs need Python 3.11 or newer.
 
 `checkup NAME` checks one server, `--json` is for scripts, and the exit code is 1 when something is broken.
+
+<a id="slim"></a>
+
+### When a server's tools fill the context
+
+Some apps send the model every tool definition before you type anything, and a big server's can be larger than the whole context window.
+
+```bash
+mcp-doctor slim                        # what each installed server costs, and what it would cost behind slim
+mcp-doctor slim -- <server command>    # run a stdio server behind three small tools
+```
+
+Behind `slim` the model sees `find_tools`, `read_tool` and `call_tool` instead. Measured on real servers with OpenAI's `o200k_base` tokenizer:
+
+| Server | Tools | Tokens | Behind slim |
+|---|---|---|---|
+| `@softeria/ms-365-mcp-server` | 203 | 247,058 | 1,338 |
+| `@spacefast/mcp` | 584 | 172,752 | 1,283 |
+| `chrome-devtools-mcp` | 38 | 7,934 | 396 |
+
+- **You don't need it in Claude Code,** or in another app that loads tools on demand. On 25 tasks with the 203-tool server, one run each on a small model, Claude Code alone called a right tool in 14 and used about 147,000 input tokens a task; behind slim it was 12 and about 224,000. Use slim where an app loads every tool up front.
+- **Check the server's own settings first.** The Microsoft 365 server's `--discovery` flag brings it to 927 tokens without slim.
+- **Allowing reads doesn't allow writes.** `read_tool` runs only tools the server marks read-only. But `call_tool` can run anything, so approving it always approves every tool on that server.
+- **What it leaves alone:** results, resources, prompts and progress pass through unchanged, and a server under about 5,000 tokens keeps its own tools. Remote servers are measured but can't be put behind slim yet.
 
 <a id="why-trust-the-grade"></a>
 

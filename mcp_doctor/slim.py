@@ -169,6 +169,7 @@ class Slim:
         self.count = 0
         self.index: Index | None = None  # None again after the server says its list changed
         self.latest = Index([])
+        self.extras: dict = {}  # what else the server's list result carried: resultType, ttlMs, cacheScope
         self.generation = 0
         self.small = False
         self.server_name = ""
@@ -212,6 +213,7 @@ class Slim:
             with self.lock:
                 generation = self.generation
             tools: list[dict] = []
+            extras: dict | None = None
             cursor, seen = None, set()
             while True:
                 reply = self.ask("tools/list", {"cursor": cursor} if cursor else {})
@@ -219,6 +221,8 @@ class Slim:
                 if not isinstance(result, dict):
                     return reply.get("error") or {"code": -32000, "message": "the server sent no tool list"}
                 tools += [t for t in result.get("tools") or [] if isinstance(t, dict)]
+                if extras is None:
+                    extras = {k: v for k, v in result.items() if k not in ("tools", "nextCursor")}
                 cursor = result.get("nextCursor")
                 if not cursor or cursor in seen:
                     break
@@ -227,7 +231,7 @@ class Slim:
             with self.lock:
                 if generation == self.generation:  # the list didn't change while it was read
                     self.index = index
-                self.latest = index
+                self.latest, self.extras = index, extras or {}
                 self.small = size(tools) < self.min_tokens
             return None
 
@@ -235,10 +239,14 @@ class Slim:
     def reply(self, rid, result: dict) -> None:
         self.to_client({"jsonrpc": "2.0", "id": rid, "result": result})
 
-    def say(self, rid, text: str, error: bool = False) -> None:
-        self.reply(rid, {"content": [{"type": "text", "text": text}], "isError": error})
+    def say(self, msg: dict, text: str, error: bool = False) -> None:
+        # The 2026-07-28 protocol requires resultType; older clients never see it.
+        kind = {"resultType": "complete"} if envelope_of(msg) is not None else {}
+        self.reply(msg["id"], {**kind, "content": [{"type": "text", "text": text}], "isError": error})
 
     def on_list(self, msg: dict) -> None:
+        with self.lock:  # a client that asks again wants a fresh list
+            self.index = None
         error = self.load()
         if error:
             self.to_client({"jsonrpc": "2.0", "id": msg["id"], "error": error})
@@ -248,7 +256,7 @@ class Slim:
         if not self.small:
             print(f"[mcp-doctor slim] {len(tools)} tools, ~{size(tools):,} tokens -> {len(shown)} tools, ~{size(shown):,} tokens",
                   file=self.err, flush=True)
-        self.reply(msg["id"], {"tools": shown})
+        self.reply(msg["id"], {**self.extras, "tools": shown})
 
     def on_call(self, msg: dict, line: bytes) -> None:
         params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
@@ -256,14 +264,14 @@ class Slim:
         given = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
         error = self.load()
         if error:
-            self.say(msg["id"], f"The server's tools can't be listed: {error.get('message')}", True)
+            self.say(msg, f"The server's tools can't be listed: {error.get('message')}", True)
             return
         index = self.latest
         if self.small or name not in ("find_tools", "read_tool", "call_tool"):
             self.to_server(line)
             return
         if name == "find_tools":
-            self.say(msg["id"], answer_search(index, str(given.get("query") or "")))
+            self.say(msg, answer_search(index, str(given.get("query") or "")))
             return
         target, arguments = given.get("name"), given.get("arguments")
         if isinstance(arguments, str):  # some models send the object as JSON text
@@ -275,18 +283,18 @@ class Slim:
         tool = index.tools.get(target) if isinstance(target, str) else None
         if tool is None:
             near = difflib.get_close_matches(str(target), index.tools, 3, 0.5)
-            self.say(msg["id"], f"There is no tool named {target!r}." + (f" Close: {', '.join(near)}." if near else "")
+            self.say(msg, f"There is no tool named {target!r}." + (f" Close: {', '.join(near)}." if near else "")
                      + " Use find_tools to search.", True)
             return
         if name == "read_tool" and not _read_only(tool):
-            self.say(msg["id"], f"{target} isn't marked read-only by the server, so it wasn't run. Use call_tool.", True)
+            self.say(msg, f"{target} isn't marked read-only by the server, so it wasn't run. Use call_tool.", True)
             return
         schema = tool.get("inputSchema") if isinstance(tool.get("inputSchema"), dict) else {}
         required = schema.get("required") if isinstance(schema.get("required"), list) else []
         missing = [r for r in required if not isinstance(arguments, dict) or r not in arguments]
         if missing or not isinstance(arguments, dict):
             what = f"is missing {', '.join(map(str, missing))}" if missing else "needs `arguments` to be an object"
-            self.say(msg["id"], f"{target} {what}, so it wasn't run. Its inputSchema: {json.dumps(schema, ensure_ascii=False)}", True)
+            self.say(msg, f"{target} {what}, so it wasn't run. Its inputSchema: {json.dumps(schema, ensure_ascii=False)}", True)
             return
         # Same id and _meta, so the result, progress and cancellation all still line up.
         self.to_server({**msg, "params": {**params, "name": target, "arguments": arguments}})
@@ -441,7 +449,8 @@ To put a server behind slim, change its entry in your app's config:
   "command": "uvx",
   "args": ["mcp-server-lint@{_version()}", "slim", "--", <the old command>, <the old args>]
 Leave `env` as it is. First check the server's README: some have their own setting for fewer tools.
-Apps that already load tools on demand gain less from this.""")
+Only worth it in an app that loads every tool up front. Claude Code and others that load
+tools on demand don't need it.""")
     return 0
 
 
