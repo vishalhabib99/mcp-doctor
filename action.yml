@@ -255,9 +255,9 @@ runs:
             heading="No known agent-breaking issues"
           fi
           if [ "$GRADED" = "true" ]; then
-            echo "### mcp-doctor — $heading · Score: $SCORE% ($GRADE)"
+            echo "### [mcp-doctor](https://github.com/vishalhabib99/mcp-doctor) — $heading · Score: $SCORE% ($GRADE)"
           else
-            echo "### mcp-doctor — $heading · Not graded (0 tools found)"
+            echo "### [mcp-doctor](https://github.com/vishalhabib99/mcp-doctor) — $heading · Not graded (0 tools found)"
           fi
           echo
           echo '```'

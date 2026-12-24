@@ -1,0 +1,5 @@
+{
+  "name": "mcp-doctor",
+  "version": "1.0.0",
+  "description": "Find out which of your MCP servers are broken and how to fix them, and lint the ones you're building."
+}

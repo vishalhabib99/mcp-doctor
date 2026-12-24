@@ -14,6 +14,7 @@ Standard library only, so it runs from a bare install. Three safety rules:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import queue
@@ -33,6 +34,8 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from mcp_doctor import history
 
 PROTOCOL_VERSION = "2025-06-18"
 MODERN_VERSION = "2026-07-28"  # no handshake; every request says who is asking
@@ -57,6 +60,7 @@ class Server:
     sse: bool = False
     skip: str | None = None  # why it can't be checked, decided from the config alone
     secrets: list[str] = field(default_factory=list)  # settings marked sensitive, hidden from the output
+    project: str | None = None  # the folder it was set up for, if only for one
 
     def key(self):
         return (self.command, tuple(self.args), tuple(sorted(self.env.items())), self.cwd,
@@ -72,6 +76,8 @@ class Result:
     tokens: int | None = None
     seconds: float | None = None
     listed: list[dict] = field(default_factory=list)  # the definitions themselves, for `mcp-doctor slim`
+    version: str | None = None  # the one the server reports
+    complete: bool = True  # False when the tool list was cut off at MAX_PAGES
 
 
 # --- finding the configs -----------------------------------------------------------
@@ -232,6 +238,8 @@ def read_servers(app: str, path: Path, cwd: str | None = None) -> list[Server]:
         entries = data.get(table)
         if isinstance(entries, dict):
             found += [_parse_server(str(n), app, raw, cwd) for n, raw in entries.items()]
+    for server in found:
+        server.project = cwd
     # Claude Code keeps servers added for one folder under projects.<folder>.
     projects = data.get("projects")
     if app == "Claude Code" and isinstance(projects, dict):
@@ -239,7 +247,10 @@ def read_servers(app: str, path: Path, cwd: str | None = None) -> list[Server]:
             entries = project.get("mcpServers") if isinstance(project, dict) else None
             if isinstance(entries, dict):
                 label = f"Claude Code in {Path(folder).name or folder}"
-                found += [_parse_server(str(n), label, raw, folder) for n, raw in entries.items()]
+                for n, raw in entries.items():
+                    server = _parse_server(str(n), label, raw, folder)
+                    server.project = str(folder)
+                    found.append(server)
     return found
 
 
@@ -954,9 +965,9 @@ def _check(server: Server, timeout: float) -> Result:
         info, meta = _greet(link, server)
         seconds = time.monotonic() - started
         tools: list[dict] = []
+        cursor = None
         capabilities = info.get("capabilities")
         if isinstance(capabilities, dict) and capabilities.get("tools") is not None:
-            cursor = None
             for page in range(MAX_PAGES):
                 params = {**meta, "cursor": cursor} if cursor else meta
                 if meta and isinstance(link, HttpLink):
@@ -977,7 +988,10 @@ def _check(server: Server, timeout: float) -> Result:
         problems = [(clean(p, server), fix) for p, fix in problems]
         # Rough size of what the agent reads: about four characters a token.
         tokens = sum(len(json.dumps({k: t.get(k) for k in ("name", "description", "inputSchema")})) for t in tools) // 4
-        return Result(server, WARN if problems else OK, problems, len(tools), tokens, seconds, tools)
+        about = info.get("serverInfo")
+        version = about.get("version") if isinstance(about, dict) else None
+        version = clean(version, server)[:60] if isinstance(version, str) else None
+        return Result(server, WARN if problems else OK, problems, len(tools), tokens, seconds, tools, version, not cursor)
     except Failure as f:
         return Result(server, f.status, [(clean(f.problem, server), f.fix)])
     finally:
@@ -1025,6 +1039,26 @@ def _result(reply: dict, method: str, server: Server) -> dict:
     raise failure
 
 
+def note_changes(results: list[Result]) -> None:
+    """Warn when a server lost tools or went back a version since the last checkup."""
+    working = [r for r in results if r.tools is not None and r.complete]
+
+    def key(server: Server) -> str:
+        label = clean(f"{server.apps[0]}: {server.name}", server)
+        if server.project:  # another folder can have a server with the same name
+            label += " #" + hashlib.sha256(server.project.encode("utf-8", "replace")).hexdigest()[:12]
+        return label
+
+    seen = [(key(r.server), {
+        "version": r.version,
+        "tools": list(dict.fromkeys(clean(t["name"], r.server)[:200] for t in r.listed if isinstance(t.get("name"), str))),
+    }) for r in working]
+    for i, change in history.update(seen).items():
+        working[i].problems.append((clean(change, working[i].server),
+                                    "if you didn't change its settings, check which version your app installs"))
+        working[i].status = WARN
+
+
 # --- output ------------------------------------------------------------------------
 
 _LABEL = {BROKEN: "BROKEN", WARN: "WARNING", SIGN_IN: "UP, LOGIN", SKIPPED: "NOT CHECKED", OK: "OK"}
@@ -1066,6 +1100,8 @@ def render(results: list[Result], color: bool) -> str:
     tokens = sum(r.tokens or 0 for r in results)
     if tokens:
         out.append(f"Tool definitions add up to about {tokens:,} tokens an agent may load before you type anything.")
+    if counts[BROKEN] or counts[WARN]:
+        out.append("Something here wrong, or not explained? https://github.com/vishalhabib99/mcp-doctor/issues")
     return "\n".join(out)
 
 
@@ -1094,6 +1130,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="check this config file instead of the installed apps (repeatable)")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT,
                         help=f"seconds to wait for each server (default {DEFAULT_TIMEOUT:.0f}; a first npx or uvx run downloads)")
+    parser.add_argument("--no-history", action="store_true",
+                        help="don't compare with the last checkup, and don't save this one. Saved by default: "
+                        "server names, tool names and versions, in a file on this machine")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument("--no-color", action="store_true", help="no color")
     args = parser.parse_args(argv)
@@ -1176,6 +1215,8 @@ def main(argv: list[str] | None = None) -> int:
         note("Stopped.")
         return 130
     pool.shutdown()
+    if not args.config and not args.no_history:
+        note_changes(results)
     if args.json:
         print(json.dumps(to_dict(results), indent=2))
     else:

@@ -63,6 +63,7 @@ It reads the configs of Claude Code and its plugins, Claude Desktop, Cursor, VS 
 - **A cloned repo can't run code through it.** Servers in the current folder's own `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json` aren't started unless you add `--project`.
 - **Secrets stay out of the output:** `env` and header values, and text that looks like a key, are replaced with `[hidden]`. checkup contacts the servers in your configs, and asks PyPI for the latest version of the ones started with a plain `uvx NAME`. It doesn't ask if you use your own package index, so private names stay private. Starting a server with `npx` or `uvx` may download its package, as it does in your app.
 - **Not covered:** servers that come from account connectors or other apps' plugins, and the older SSE transport. It runs in your terminal, so a desktop app with a different `PATH` can still fail to find a program that checkup finds. Codex configs need Python 3.11 or newer.
+- **It notices what changed.** If a server lost tools or went back to an older version since your last checkup, you get a warning. To compare, it saves each working server's name, app, tool names and version in a file on your machine (`~/.local/state/mcp-doctor/checkup.json`, or `%LOCALAPPDATA%\mcp-doctor\checkup.json` on Windows). `--no-history` turns that off. Servers from `--config` files aren't saved.
 
 `checkup NAME` checks one server, `--json` is for scripts, and the exit code is 1 when something is broken.
 
@@ -443,6 +444,7 @@ Run the same scan without leaving your coding agent, and let it fix what it find
 |---|---|---|
 | Claude Code | `/plugin install mcp-doctor --marketplace vishalhabib99/mcp-doctor` (before 2.1.275: `/plugin marketplace add vishalhabib99/mcp-doctor`, then `/plugin install mcp-doctor@mcp-doctor`) | `/mcp-doctor:mcp-doctor path/to/server` |
 | Codex | `codex plugin marketplace add vishalhabib99/mcp-doctor`, then `codex plugin add mcp-doctor@mcp-doctor` | `$mcp-doctor:mcp-doctor` |
+| Gemini CLI | `gemini extensions install https://github.com/vishalhabib99/mcp-doctor` | `/mcp-checkup` for the servers you use, `/mcp-lint` for one you're building |
 | Cursor | from a clone of this repo: `cp -R plugin ~/.cursor/plugins/local/mcp-doctor`, then **Developer: Reload Window** | type `/`, pick mcp-doctor |
 | Anything that reads Agent Skills | `cp -R plugin/skills/* ~/.agents/skills/` (Codex and Cursor read this folder too) | by skill name |
 
