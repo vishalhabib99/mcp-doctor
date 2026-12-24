@@ -7,7 +7,6 @@ written only if reading it back gives exactly the old settings plus those option
 
 from __future__ import annotations
 
-import copy
 import dataclasses
 import json
 import os
@@ -25,15 +24,16 @@ MAX_STEPS = 3  # one repair can uncover the next, like a newer Python and then a
 def prove(result, timeout: float):
     """(options to add or None, the last result). Starts the server with each repair to find out."""
     server, added = result.server, []
-    now = result
+    now, best = result, None
     for _ in range(MAX_STEPS):
         if not now.repair or any(option in added for option in now.repair[::2]):
             break
         added = [*now.repair, *added]
         now = checkup.check(dataclasses.replace(server, args=[*added, *server.args]), timeout)
-        if now.tools is not None and not now.repair:
-            return (added if now.tools >= (result.tools or 0) else None), now
-    return None, now
+        # Running isn't enough when it already ran: the repair has to have changed something.
+        if now.tools is not None and now.tools >= (result.tools or 0) and (result.tools is None or now.repair != result.repair):
+            best = added, now
+    return best or (None, now)
 
 
 def _entries(app: str, data: dict, cwd: str | None):
@@ -46,21 +46,36 @@ def _entries(app: str, data: dict, cwd: str | None):
         for folder, project in data["projects"].items():
             entries = project.get("mcpServers") if isinstance(project, dict) else None
             for name, raw in (entries.items() if isinstance(entries, dict) else ()):
-                yield ("projects", folder, "mcpServers", name), name, app, folder, raw
+                yield ("projects", folder, "mcpServers", name), name, f"Claude Code in {Path(folder).name or folder}", folder, raw
 
 
-def places(server, sources) -> list[tuple[str, Path, tuple]]:
-    """Where this exact server is set up: (app, file, path to its entry)."""
-    found = []
+@dataclasses.dataclass
+class Place:
+    """One entry in one file. Two apps can share the file, through a link."""
+    apps: list[str]
+    path: Path
+    keys: tuple
+    cwd: str | None
+
+    def __str__(self):
+        shown = [f"Claude Code for {self.keys[1]}"] if self.keys[0] == "projects" else self.apps
+        return " and ".join(shown)
+
+
+def places(server, sources) -> list[Place]:
+    """Where this exact server is set up in files the user edits."""
+    found: dict = {}
     for app, path, cwd in sources:
         try:
             data = checkup._load(path) if path.is_file() else {}
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             continue
         for keys, name, label, folder, raw in _entries(app, data, cwd):
             if name == server.name and checkup._parse_server(name, label, raw, folder).key() == server.key():
-                found.append((app, path, keys))
-    return found
+                place = found.setdefault((path.resolve(), keys), Place([], path, keys, folder))
+                if label not in place.apps:
+                    place.apps.append(label)
+    return list(found.values())
 
 
 _SPACE = re.compile(r"(?:\s|//[^\n]*|/\*.*?\*/)*", re.S)
@@ -95,7 +110,7 @@ def _json_array(text: str, wanted: tuple) -> int | None:
 
     try:
         value(1 if text.startswith("\ufeff") else 0, ())
-    except (AttributeError, IndexError, ValueError, RecursionError):
+    except (AttributeError, IndexError, TypeError, ValueError, RecursionError):
         return None
     return found
 
@@ -108,10 +123,10 @@ def _toml_array(text: str, wanted: tuple) -> int | None:
     return m.start("body") + args.end() if args else None
 
 
-def add_options(path: Path, keys: tuple, options: list[str]) -> bytes | None:
+def add_options(before: bytes, suffix: str, keys: tuple, options: list[str]) -> bytes | None:
     """The file with these options in front of the entry's `args`, or None when that can't be done exactly."""
-    text = path.read_bytes().decode("utf-8")
-    at = (_toml_array if path.suffix == ".toml" else _json_array)(text, (*keys, "args"))
+    text = before.decode("utf-8")
+    at = (_toml_array if suffix == ".toml" else _json_array)(text, (*keys, "args"))
     if at is None:
         return None
     space = re.match(r"\s*", text[at:])[0]
@@ -121,41 +136,75 @@ def add_options(path: Path, keys: tuple, options: list[str]) -> bytes | None:
         new = "".join(f"{space}{json.dumps(o)}," for o in options)
     else:
         new = space + "".join(f"{json.dumps(o)}, " for o in options).rstrip(" ") + ("" if space else " ")
-    changed = (text[:at] + new + text[at:]).encode("utf-8")
+    changed = text[:at] + new + text[at:]
+    try:
+        expected = _parse(before, suffix)
+        _entry(expected, keys)["args"][:0] = options
+        return changed.encode("utf-8") if checkup._parse_config(changed.removeprefix("\ufeff"), suffix) == expected else None
+    except ValueError:
+        return None
 
-    expected = copy.deepcopy(checkup._load(path))
-    entry = expected
+
+def _parse(content: bytes, suffix: str) -> dict:
+    return checkup._parse_config(content.decode("utf-8-sig"), suffix)
+
+
+def _entry(data: dict, keys: tuple) -> dict:
     for key in keys:
-        entry = entry[key]
-    entry["args"] = [*options, *entry["args"]]
-    with tempfile.TemporaryDirectory() as folder:
-        trial = Path(folder) / path.name
-        trial.write_bytes(changed)
-        try:
-            return changed if checkup._load(trial) == expected else None
-        except ValueError:
-            return None
+        data = data[key]
+    return data
+
+
+def edit(place: Place, server, options: list[str]) -> Path:
+    """Add the options at this place. Returns where the old file was kept, or raises and changes nothing."""
+    try:
+        before = place.path.read_bytes()
+        # It can have changed since it was tested. Other parts of the file may, and often do.
+        raw = _entry(_parse(before, place.path.suffix), place.keys)
+        if checkup._parse_server(server.name, "", raw, place.cwd).key() != server.key():
+            raise OSError("this server's settings changed while --fix was running")
+        after = add_options(before, place.path.suffix, place.keys, options)
+    except (KeyError, IndexError, TypeError, ValueError, RecursionError):
+        after = None
+    if after is None:
+        raise OSError("it can't be edited safely. Add the options by hand")
+    return write(place.path, before, after)
+
+
+def _discard(name: str) -> None:
+    try:
+        os.chmod(name, 0o600)  # Windows won't delete a read-only file
+        os.unlink(name)
+    except OSError:
+        pass
 
 
 def write(path: Path, before: bytes, after: bytes) -> Path:
     """Replace the file, unless it changed in the meantime. Returns where the old one was kept."""
     target = path.resolve()  # a config can be a link into someone's dotfiles
+    if not os.access(target, os.W_OK):
+        raise OSError("it's read-only")
     kept = history.file().parent / "backups"
     kept.mkdir(parents=True, exist_ok=True, mode=0o700)
-    handle, backup = tempfile.mkstemp(dir=kept, prefix=time.strftime("%Y%m%d-%H%M%S-"), suffix=f"-{path.name}")
-    with os.fdopen(handle, "wb") as f:  # readable only by the user: configs hold keys
-        f.write(before)
-    handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=".mcp-doctor-")
+    made = []
     try:
+        handle, backup = tempfile.mkstemp(dir=kept, prefix=time.strftime("%Y%m%d-%H%M%S-"), suffix=f"-{path.name}")
+        made.append(backup)
+        with os.fdopen(handle, "wb") as f:  # readable only by the user: configs hold keys
+            f.write(before)
+        handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=".mcp-doctor-")
+        made.append(temporary)
         with os.fdopen(handle, "wb") as f:
             f.write(after)
         shutil.copymode(target, temporary)
         if target.read_bytes() != before:
-            raise OSError("it changed while this was running, so it was left alone")
+            raise OSError("it changed while --fix was running")
         os.replace(temporary, target)
-    except OSError:
-        os.unlink(temporary)
-        os.unlink(backup)
+    except BaseException:
+        # If the file was already replaced, the backup is the only copy of the old one.
+        if len(made) < 2 or os.path.exists(made[1]):
+            for name in made:
+                _discard(name)
         raise
     return Path(backup)
 
@@ -172,7 +221,7 @@ def run(results: list, sources: list, timeout: float, yes: bool, ask=input, say=
         name = checkup.clean(r.server.name, r.server)
         where = places(r.server, sources)
         if not where:
-            say(f"  {name}: it comes with a plugin or extension, so its settings aren't yours to change")
+            say(f"  {name}: it comes from {' and '.join(r.server.apps)}, which --fix can't edit")
             continue
         options, after = prove(r, timeout)
         if not options:
@@ -185,8 +234,11 @@ def run(results: list, sources: list, timeout: float, yes: bool, ask=input, say=
         return results
     say("\nTo add in front of `args`:")
     for r, options, _, where in plan:
-        for app, path, _ in where:
-            say(f"  {checkup.clean(r.server.name, r.server)} in {app}: {json.dumps(options)[1:-1]}  ({path})")
+        name = checkup.clean(r.server.name, r.server)
+        for place in where:
+            say(f"  {name} in {place}: {json.dumps(options)[1:-1]}  ({place.path})")
+        for app in _out_of_reach(r.server, where):
+            say(f"  {name} also comes from {app}, which --fix can't edit, so that copy stays broken")
     if not yes:
         try:
             yes = ask("\nMake these changes? [y/N] ").strip().lower() in ("y", "yes")
@@ -196,24 +248,31 @@ def run(results: list, sources: list, timeout: float, yes: bool, ask=input, say=
     if not yes:
         say("Nothing was changed.")
         return results
-    fixed, backups = {}, {}
-    for r, options, after, where in plan:
-        done = 0
-        for app, path, keys in where:
-            try:
-                before = path.read_bytes()
-                changed = add_options(path, keys, options)
-                if changed is None:
-                    say(f"  {app}: couldn't edit {path} safely, so it's unchanged. Add the options by hand.")
-                    continue
-                backups.setdefault(path, write(path, before, changed))
-                done += 1
-            except (OSError, ValueError) as e:
-                say(f"  {app}: {path} is unchanged: {e}")
-        if done == len(where):
-            fixed[id(r)] = dataclasses.replace(after, server=r.server)
-    if backups:
-        say(f"\nRepaired {checkup._count(len(fixed), 'server')}. Restart the app to use {'it' if len(fixed) == 1 else 'them'}.")
-        for path, backup in backups.items():
+    fixed, partly, backups = {}, [], {}
+    try:
+        for r, options, after, where in plan:
+            name, done = checkup.clean(r.server.name, r.server), []
+            for place in where:
+                try:
+                    backup = edit(place, r.server, options)
+                    backups.setdefault(place.path.resolve(), (place.path, backup))
+                    done.append(str(place))
+                except OSError as e:
+                    say(f"  {name} in {place} is unchanged: {e.strerror or e}  ({place.path})")
+            if len(done) == len(where) and not _out_of_reach(r.server, where):
+                fixed[id(r)] = dataclasses.replace(after, server=r.server)
+            elif done:
+                partly.append(f"{name}: repaired in {' and '.join(done)} only")
+    finally:  # when it's stopped halfway too, say what was changed
+        if fixed:
+            say(f"\nRepaired {checkup._count(len(fixed), 'server')}. Restart the app to use {'it' if len(fixed) == 1 else 'them'}.")
+        for line in partly:
+            say(f"  {line}")
+        for path, backup in backups.values():
             say(f"  The old {path.name} is kept at {backup}")
     return [fixed.get(id(r), r) for r in results]
+
+
+def _out_of_reach(server, where: list[Place]) -> list[str]:
+    """Apps, plugins and extensions that have this server somewhere --fix can't edit."""
+    return [app for app in server.apps if not any(app in place.apps for place in where)]

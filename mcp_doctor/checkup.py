@@ -122,8 +122,11 @@ def project_configs(folder: Path) -> list[tuple[str, Path]]:
 
 
 def _load(path: Path) -> dict:
-    text = path.read_text(encoding="utf-8-sig")
-    if path.suffix == ".toml":
+    return _parse_config(path.read_text(encoding="utf-8-sig"), path.suffix)
+
+
+def _parse_config(text: str, suffix: str) -> dict:
+    if suffix == ".toml":
         try:
             import tomllib
         except ImportError:
@@ -629,7 +632,7 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
                        "close the app and run this again")
     uvx = os.path.basename(server.command or "") in ("uvx", "uvx.exe")
     # A Python the user picked is theirs to change.
-    own_python = any(re.match(r"(--python|-p)(=|$)", a) for a in server.args)
+    own_python = uvx and _picks_python(server.args)
     if re.search(r"No module named '?mcp\.server\.fastmcp|cannot import name 'FastMCP' from 'mcp"
                  r"|AttributeError: 'Server' object has no attribute '(?:(?:list|call)_tools?|(?:list|get)_prompts?"
                  r"|list_resource_templates|(?:list|read|subscribe|unsubscribe)_resources?|set_logging_level"
@@ -868,6 +871,19 @@ def check_tools(tools: list[dict]) -> list[tuple[str, str]]:
 _UVX_VALUE = {"--from", "--with", "--python", "-p"}
 _UVX_FLAG = {"-q", "--quiet", "--isolated", "--no-progress"}
 _UV_ELSEWHERE = re.compile(r"UV_(.*INDEX.*|FIND_LINKS|OFFLINE|CONFIG_FILE|EXCLUDE_NEWER)$")
+
+
+def _picks_python(args: list[str]) -> bool:
+    """Whether uvx itself is told which Python to use. Options after the package name are the server's."""
+    rest = iter(args)
+    for arg in rest:
+        if re.match(r"--python(=|$)|-p", arg):
+            return True
+        if arg in _UVX_VALUE:
+            next(rest, "")
+        elif not arg.startswith("-"):
+            break
+    return False
 
 
 def _uvx_package(server: Server, env: dict[str, str]) -> tuple[str, list[str]] | None:
@@ -1252,7 +1268,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.fix:
         from mcp_doctor import repair
 
-        results = repair.run(results, sources + (here if args.project else []), args.timeout, args.yes)
+        try:
+            results = repair.run(results, sources + (here if args.project else []), args.timeout, args.yes)
+        except KeyboardInterrupt:
+            note("\nStopped.")
+            return 130
     elif any(r.repair for r in results) and not args.json:
         print("To try the repairs for you: add --fix. It asks before it changes anything.")
     return 1 if any(r.status == BROKEN for r in results) else 0
