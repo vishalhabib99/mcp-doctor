@@ -39,6 +39,6 @@ The `mcp-doctor` CLI, from the [`mcp-server-lint`](https://pypi.org/project/mcp-
 ## Evidence
 
 - The CLI finds 15,755 of 15,977 tools across 805 public servers, with every miss listed in [coverage.md](https://github.com/vishalhabib99/mcp-doctor/blob/main/docs/coverage.md).
-- The skill ships with an eval suite in [`evals/`](evals/): when it should and shouldn't run, that it reports the real grades, that it doesn't "fix" a clean server, and that it doesn't write tool descriptions the code doesn't back up.
+- The skill has an eval suite in [`plugin-evals/`](https://github.com/vishalhabib99/mcp-doctor/tree/main/plugin-evals): when it should and shouldn't run, that it reports the real grades, that it doesn't "fix" a clean server, and that it doesn't write tool descriptions the code doesn't back up.
 
 More: [github.com/vishalhabib99/mcp-doctor](https://github.com/vishalhabib99/mcp-doctor). MIT licensed.
