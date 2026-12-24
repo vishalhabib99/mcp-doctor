@@ -88,7 +88,8 @@ def compare(before, now: dict) -> str | None:
 
 def update(seen: list[tuple[str, dict]]) -> dict[int, str]:
     """Compare what was just seen with last time, then remember it. Returns what got worse,
-    by position in `seen`. Two servers under one key can't be told apart, so they're left out."""
+    by position in `seen`. Two servers under one key can't be told apart, so they're left out,
+    and so is a server with more tools than are worth saving."""
     saved = load()
     times = Counter(key for key, _ in seen)
     today = datetime.date.today().isoformat()
@@ -96,7 +97,9 @@ def update(seen: list[tuple[str, dict]]) -> dict[int, str]:
     for i, (key, now) in enumerate(seen):
         if times[key] > 1:
             continue
-        now = {**now, "tools": now["tools"][:MAX_TOOLS]}
+        if len(now["tools"]) > MAX_TOOLS:  # a list cut short would look like lost tools next time
+            saved.pop(key, None)
+            continue
         change = compare(saved.get(key), now)
         if change:
             worse[i] = change

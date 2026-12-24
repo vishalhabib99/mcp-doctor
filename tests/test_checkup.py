@@ -695,3 +695,9 @@ def test_checking_one_server_keeps_the_others(home):
 def test_two_servers_under_one_key_are_left_out(home):
     twice = [("a", {"version": "1", "tools": ["x"]}), ("a", {"version": "1", "tools": ["y"]})]
     assert history.update(twice) == {} and history.update(twice) == {}
+
+
+def test_a_huge_tool_list_is_never_cut_short_and_called_lost(home):
+    tools = [f"t{i}" for i in range(history.MAX_TOOLS + 1)]
+    history.update([("a", {"version": "1", "tools": tools})])
+    assert history.update([("a", {"version": "1", "tools": tools[1:] + tools[:1]})]) == {}
