@@ -6,7 +6,7 @@ This runs other people's code, so CI runs it in a job with read-only permission
 and no secrets, and passes the servers a minimal environment.
 
 "fails" is a claim about someone else's package, so it needs a cause that no
-account or setting could explain, on every Python version tried. Anything else
+account or setting could explain, on every Python version tried that it supports. Anything else
 that doesn't start is "unsettled".
 
 servers.json is the 50 most-downloaded PyPI packages with "mcp" in the name
@@ -29,6 +29,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LIVE = "https://vishalhabib99.github.io/mcp-doctor/fresh-installs/data.json"
 PYTHONS = ("3.12", "3.13")
+# Says nothing about the package: this Python is just older than the ones it supports.
+OLD_PYTHON = re.compile(r"^it can't be installed: it needs Python \d")
 # Causes that are the package's own, whatever the user's setup.
 PACKAGE_FAULT = re.compile(
     r"^it was written for mcp 1\.x|^the Python package `|^it can't be installed: it needs "
@@ -77,8 +79,9 @@ def settle(runs: list[dict]) -> dict:
     started = next((r for r in runs if r["status"] in ("ok", "warning")), None)
     if started:
         return {"status": "starts", "tools": started["tools"]}
+    runs = [r for r in runs if not (r["problems"] and OLD_PYTHON.search(r["problems"][0]["problem"]))]
     problems = [r["problems"][0] for r in runs if r["problems"]]
-    if len(problems) == len(runs) and all(r["status"] == "broken" for r in runs) and all(
+    if runs and len(problems) == len(runs) and all(r["status"] == "broken" for r in runs) and all(
             PACKAGE_FAULT.search(p["problem"]) for p in problems):
         # The last run is the newest Python. Paths in a traceback are noise.
         reason = re.sub(r"\s*\(/[^)]*\)?", "", problems[-1]["problem"])
@@ -121,6 +124,9 @@ def main() -> int:
             row.update({k: s[k] for k in ("note", "link") if k in s})
         rows.append(row)
         print(f"{row['status']:<10} {row['name']} {row.get('installed')} (latest {row['version']}, mcp {row.get('mcp')})  {row.get('reason', '')}")
+        if row["status"] != "starts":  # what each Python said, to judge a result by hand
+            for python, r in zip(PYTHONS, runs[s["name"]]):
+                print(f"           {python}: {r['status']}: {'; '.join(p['problem'] for p in r['problems'])[:300]}")
     if not any(r["status"] == "starts" for r in rows):
         print("error: nothing started, so the run itself is broken; not writing results", file=sys.stderr)
         return 1
