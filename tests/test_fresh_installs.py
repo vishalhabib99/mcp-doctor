@@ -49,6 +49,13 @@ def test_one_good_start_wins_and_one_unclear_run_blocks_a_fail():
     assert run.settle([result("broken", OLD_SDK), result("broken", "no answer to `initialize` in time")])["status"] == "unsettled"
 
 
+def test_a_python_the_package_does_not_support_is_not_counted_either_way():
+    old, older = (result("broken", f"it can't be installed: it needs Python 3.{n} or newer") for n in (14, 13))
+    assert run.settle([older, result("broken", OLD_SDK)])["status"] == "fails"  # postgres-mcp
+    assert run.settle([older, old]) == {"status": "unsettled"}  # windows-mcp
+    assert run.settle([older, result("broken", "no answer to `initialize` in time")])["status"] == "unsettled"
+
+
 def test_the_list_has_50_different_servers_and_no_real_keys():
     servers = json.loads((HERE / "servers.json").read_text())
     assert len({s["name"] for s in servers}) == len(servers) == 50
