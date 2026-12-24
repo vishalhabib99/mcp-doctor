@@ -643,6 +643,14 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
             fix = "install `mcp<2` in the server's environment, and tell the maintainer"
         return Failure(BROKEN, "it was written for mcp 1.x but got mcp 2.x, so it crashes on start", fix,
                        ["--with", "mcp<2"] if uvx else None)
+    # mcp up to 1.21.0 imports a private pydantic function that pydantic 2.14 removed.
+    if re.search(r"cannot import name '?eval_type_backport'? from '?pydantic", text):
+        if uvx:
+            fix = 'add `"--with", "pydantic<2.14"` to the start of `args`, and tell the maintainer'
+        else:
+            fix = "install `pydantic<2.14` in the server's environment, and tell the maintainer"
+        return Failure(BROKEN, "it uses an older mcp that doesn't work with pydantic 2.14, so it crashes on start", fix,
+                       ["--with", "pydantic<2.14"] if uvx else None)
     m = re.search(r"Use `uvx --from (\S+) (\S+)` instead", text)
     if m:
         fix = (f"in `args`, replace the package name with `\"--from\", \"{m[1]}\", \"{m[2]}\"` and keep the rest" if not m[2].startswith("<")

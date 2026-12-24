@@ -26,7 +26,8 @@ def prove(result, timeout: float):
     server, added = result.server, []
     now, best = result, None
     for _ in range(MAX_STEPS):
-        if not now.repair or any(option in added for option in now.repair[::2]):
+        # --with can be needed for two packages; the same repair twice, or two Pythons, can't help.
+        if not now.repair or now.repair[1] in added or (now.repair[0] == "--python" and "--python" in added):
             break
         added = [*now.repair, *added]
         now = checkup.check(dataclasses.replace(server, args=[*added, *server.args]), timeout)
