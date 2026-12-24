@@ -79,6 +79,7 @@ class Result:
     version: str | None = None  # the one the server reports
     complete: bool = True  # False when the tool list was cut off at MAX_PAGES
     first_seen: bool | None = None  # True when no earlier checkup could be compared; None when history wasn't used
+    repair: list[str] | None = None  # options that may fix it, to add in front of `args`
 
 
 # --- finding the configs -----------------------------------------------------------
@@ -457,9 +458,9 @@ def clean(text: str, server: Server) -> str:
 class Failure(Exception):
     refused = False  # it answered, but turned the request down
 
-    def __init__(self, status: str, problem: str, fix: str = ""):
+    def __init__(self, status: str, problem: str, fix: str = "", repair: list[str] | None = None):
         super().__init__(problem)
-        self.status, self.problem, self.fix = status, problem, fix
+        self.status, self.problem, self.fix, self.repair = status, problem, fix, repair
 
 
 def _child_env() -> dict[str, str]:
@@ -626,15 +627,19 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
     if re.search(r"EADDRINUSE|[Aa]ddress already in use", text):
         return Failure(SKIPPED, "its port is taken, probably by the copy your app is already running",
                        "close the app and run this again")
+    uvx = os.path.basename(server.command or "") in ("uvx", "uvx.exe")
+    # A Python the user picked is theirs to change.
+    own_python = any(re.match(r"(--python|-p)(=|$)", a) for a in server.args)
     if re.search(r"No module named '?mcp\.server\.fastmcp|cannot import name 'FastMCP' from 'mcp"
                  r"|AttributeError: 'Server' object has no attribute '(?:(?:list|call)_tools?|(?:list|get)_prompts?"
                  r"|list_resource_templates|(?:list|read|subscribe|unsubscribe)_resources?|set_logging_level"
                  r"|progress_notification|completion)'", text):
-        if os.path.basename(server.command or "") in ("uvx", "uvx.exe"):
+        if uvx:
             fix = 'add `"--with", "mcp<2"` to the start of `args`, and tell the maintainer'
         else:
             fix = "install `mcp<2` in the server's environment, and tell the maintainer"
-        return Failure(BROKEN, "it was written for mcp 1.x but got mcp 2.x, so it crashes on start", fix)
+        return Failure(BROKEN, "it was written for mcp 1.x but got mcp 2.x, so it crashes on start", fix,
+                       ["--with", "mcp<2"] if uvx else None)
     m = re.search(r"Use `uvx --from (\S+) (\S+)` instead", text)
     if m:
         fix = (f"in `args`, replace the package name with `\"--from\", \"{m[1]}\", \"{m[2]}\"` and keep the rest" if not m[2].startswith("<")
@@ -644,12 +649,14 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
         m = re.search(r"does not satisfy Python>=(\d+)\.(\d+)(?:\.(\d+))?", text)
         if m:
             return Failure(BROKEN, f"it can't be installed: it needs Python {m[0].split('>=')[1]} or newer",
-                           f'put `"--python", "{_python_for(m)}"` at the start of `args`')
+                           f'put `"--python", "{_python_for(m)}"` at the start of `args`',
+                           ["--python", _python_for(m)] if uvx and not own_python else None)
         m = re.search(r"there is no version of (\S+)", text)
         what = f"it can't be installed: it needs {m[1]}, which doesn't exist" if m else \
             "it can't be installed: its dependencies conflict, or don't support this Python version"
         return Failure(BROKEN, clean(what, server), "tell the maintainer" if m else
-                       'try an older Python: add `"--python", "3.12"` to the start of `args`')
+                       'try an older Python: add `"--python", "3.12"` to the start of `args`',
+                       ["--python", "3.12"] if uvx and not own_python and not m else None)
     if "could not determine executable to run" in text:
         return Failure(BROKEN, "the npm package has no program to run", "check the package name and its README")
     m = re.search(r"No module named '?([\w.]+)", text)
@@ -912,7 +919,7 @@ def _pypi_latest(name: str) -> dict:
         return json.loads(response.read(MAX_BODY))["info"]
 
 
-def held_back(server: Server) -> tuple[str, str] | None:
+def held_back(server: Server) -> tuple[str, str, list[str] | None] | None:
     """uvx installs an older release, without saying so, when the latest one needs a newer
     Python. Says so only when that is certain; any doubt or failure means no finding."""
     env = {**_child_env(), **server.env}
@@ -939,10 +946,11 @@ def held_back(server: Server) -> tuple[str, str] | None:
     needs = [int(n or 0) for n in lower.groups()]
     if python >= needs:
         return None
+    own = any(o in ("--python", "-p") for o in options)
     return (f"it runs {installed}, but {latest} is out: the latest needs Python {lower[0].lstrip('>=~ ')} or newer, "
             f"this one got {python[0]}.{python[1]}, and uvx installs an older release without saying so",
-            f'put `"--python", "{_python_for(lower)}"` at the start of `args`' + (
-                " in place of the one there" if any(o in ("--python", "-p") for o in options) else ""))
+            f'put `"--python", "{_python_for(lower)}"` at the start of `args`' + (" in place of the one there" if own else ""),
+            None if own else ["--python", _python_for(lower)])
 
 
 def check(server: Server, timeout: float) -> Result:
@@ -950,6 +958,7 @@ def check(server: Server, timeout: float) -> Result:
     old = held_back(server) if result.status in (OK, WARN, BROKEN) and not server.url else None
     if old:
         result.problems.append((clean(old[0], server), old[1]))
+        result.repair = result.repair or old[2]
         result.status = WARN if result.status == OK else result.status
     return result
 
@@ -994,7 +1003,7 @@ def _check(server: Server, timeout: float) -> Result:
         version = clean(version, server)[:60] if isinstance(version, str) else None
         return Result(server, WARN if problems else OK, problems, len(tools), tokens, seconds, tools, version, not cursor)
     except Failure as f:
-        return Result(server, f.status, [(clean(f.problem, server), f.fix)])
+        return Result(server, f.status, [(clean(f.problem, server), f.fix)], repair=f.repair)
     finally:
         if link is not None and (isinstance(link, HttpLink) or hasattr(link, "proc")):
             link.close()
@@ -1144,9 +1153,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-history", action="store_true",
                         help="don't compare with the last checkup, and don't save this one. Saved by default: "
                         "server names, tool names and versions, in a file on this machine")
+    parser.add_argument("--fix", action="store_true",
+                        help="repair what can be repaired by adding options to a server's `args`. Starts the server with "
+                        "the change first, and asks before it edits your config")
+    parser.add_argument("--yes", action="store_true", help="with --fix, make the changes without asking")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument("--no-color", action="store_true", help="no color")
     args = parser.parse_args(argv)
+    if args.fix and (args.json or args.list):
+        parser.error("--fix can't be used with --json or --list")
+    if args.yes and not args.fix:
+        parser.error("--yes only goes with --fix")
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):  # a Windows console may not have every character
             stream.reconfigure(errors="replace")
@@ -1232,4 +1249,10 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(to_dict(results), indent=2))
     else:
         print(render(results, color=not args.no_color and sys.stdout.isatty() and "NO_COLOR" not in os.environ))
+    if args.fix:
+        from mcp_doctor import repair
+
+        results = repair.run(results, sources + (here if args.project else []), args.timeout, args.yes)
+    elif any(r.repair for r in results) and not args.json:
+        print("To try the repairs for you: add --fix. It asks before it changes anything.")
     return 1 if any(r.status == BROKEN for r in results) else 0
