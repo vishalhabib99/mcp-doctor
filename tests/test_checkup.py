@@ -565,3 +565,11 @@ def test_a_held_back_server_is_a_warning_and_a_crash_stays_first(monkeypatch, be
     monkeypatch.setattr(checkup, "held_back", lambda s: ("old", "fix"))
     got = checkup.check(uvx("x"), 1)
     assert (got.status, got.problems) == (after, [*first, ("old", "fix")])
+
+
+def test_a_release_that_needs_a_newer_python_says_which():
+    text = """error: No solution found when resolving tool dependencies
+  cause: Because the current Python version (3.12.14) does not satisfy Python>=3.14,<3.15 and ha-mcp==9.5.0 depends on
+         Python>=3.14,<3.15, we can conclude that ha-mcp==9.5.0 cannot be used."""
+    got = checkup.explain_stderr(text, uvx("ha-mcp@latest"), "it exits before answering")
+    assert "needs Python 3.14 or newer" in got.problem and '"--python", "3.14"' in got.fix

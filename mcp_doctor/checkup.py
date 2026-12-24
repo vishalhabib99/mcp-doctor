@@ -602,6 +602,11 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
                else f"in `args`, replace the package name with `\"--from\", \"{m[1]}\"` and the program's name from its README, and keep the rest")
         return Failure(BROKEN, "the package has no program with its own name, so uvx can't start it", clean(fix, server))
     if "No solution found when resolving" in text:
+        m = re.search(r"does not satisfy Python>=(\d+)\.(\d+)(?:\.(\d+))?", text)
+        if m:
+            use = f"{m[1]}.{int(m[2]) + (int(m[3] or 0) > 0)}"
+            return Failure(BROKEN, f"it can't be installed: it needs Python {m[0].split('>=')[1]} or newer",
+                           f'put `"--python", "{use}"` at the start of `args`')
         m = re.search(r"there is no version of (\S+)", text)
         what = f"it can't be installed: it needs {m[1]}, which doesn't exist" if m else \
             "it can't be installed: its dependencies conflict, or don't support this Python version"
