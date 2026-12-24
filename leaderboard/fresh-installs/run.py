@@ -113,7 +113,8 @@ def main() -> int:
         row = {"name": s["name"], "downloads": s["downloads"], **settle(runs[s["name"]])}
         row["version"] = ((fetch(f"https://pypi.org/pypi/{s['name']}/json") or {}).get("info") or {}).get("version")
         # The newest Python tried for this server is the one its result came from.
-        row.update(installed(s, PYTHONS[len(runs[s["name"]]) - 1]))
+        row["python"] = PYTHONS[len(runs[s["name"]]) - 1]
+        row.update(installed(s, row["python"]))
         if row["status"] == "fails":
             old = before.get(s["name"], {})
             row["since"] = old.get("since", today) if old.get("status") == "fails" else today
