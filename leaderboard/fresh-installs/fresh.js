@@ -50,6 +50,11 @@
       }
     });
     if (!by.fails.length) add($("fails"), "p", "None right now.");
+    var old = by.starts.filter(function (r) { return r.installed && r.version && r.installed !== r.version; });
+    $("old").hidden = !old.length;
+    old.forEach(function (r) {
+      add($("old-list"), "li", r.name + ": got " + r.installed + (r.python ? " on Python " + r.python : "") + ", latest is " + r.version);
+    });
     $("starts").textContent = names(by.starts);
     $("unsettled").textContent = names(by.unsettled);
   }).catch(function () {
