@@ -139,6 +139,17 @@ def test_everything_else_passes_through(client):
     assert client().ask("resources/list") == {"echo": "resources/list"}
 
 
+def test_a_list_that_never_ends_still_gets_an_answer(monkeypatch):
+    s, asked = slim.Slim([]), []
+
+    def ask(method, params):
+        asked.append(params)
+        assert len(asked) <= slim.MAX_PAGES
+        return {"result": {"tools": [{"name": f"t{len(asked)}"}], "nextCursor": str(len(asked))}}
+    monkeypatch.setattr(s, "ask", ask)
+    assert s.load() is None and len(s.latest.tools) == slim.MAX_PAGES
+
+
 def test_a_huge_schema_does_not_crowd_out_the_answer():
     big = [{"name": f"mail-{i}", "description": "Mail. More.", "inputSchema": {"x": "y" * 15_000}} for i in range(8)]
     text = slim.answer_search(slim.Index(big), "mail")

@@ -35,6 +35,7 @@ MIN_TOKENS = 5_000  # below this, the extra search step costs more than it saves
 NAMES_CHARS = 5_000  # room for tool names in find_tools' description
 SCHEMA_CHARS = 16_000  # room for full schemas in one search result
 MAX_HITS = 10
+MAX_PAGES = 200  # a server that never ends its list still gets an answer
 _WORD = re.compile(r"[a-z]+|\d+")
 _STOP = set("a an and are as at be by for from get in into is it its my of on or that the this to use with you your i me "
             "please can how do tool tools".split())
@@ -215,7 +216,7 @@ class Slim:
             tools: list[dict] = []
             extras: dict | None = None
             cursor, seen = None, set()
-            while True:
+            for _ in range(MAX_PAGES):
                 reply = self.ask("tools/list", {"cursor": cursor} if cursor else {})
                 result = reply.get("result")
                 if not isinstance(result, dict):
