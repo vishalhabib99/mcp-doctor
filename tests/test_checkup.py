@@ -281,6 +281,15 @@ def web():
             seen.append((self.path, self.headers.get("Authorization"), body.get("method")))
             if self.path in ("/401", "/500", "/404"):
                 return self.reply(int(self.path[1:]))
+            if self.path == "/modern":
+                sent, meta = self.headers, (body.get("params") or {}).get("_meta") or {}
+                if not (sent.get("Mcp-Protocol-Version") == meta.get("io.modelcontextprotocol/protocolVersion") == "2026-07-28"
+                        and sent.get("Mcp-Method") == body["method"]):
+                    return self.reply(400)
+                result = {"capabilities": {"tools": {}}} if body["method"] == "server/discover" else {
+                    "tools": [{"name": "a", "description": "d", "inputSchema": {"type": "object"}}]}
+                return self.reply(200, json.dumps({"jsonrpc": "2.0", "id": body["id"], "result": result}).encode(),
+                                  {"Content-Type": "application/json"})
             if self.path == "/away":
                 return self.reply(307, b"", {"Location": "/stolen"})
             if self.path == "/html":
@@ -299,6 +308,7 @@ def web():
             self.reply(200, data, {"Content-Type": "application/json", "Mcp-Session-Id": "s1"})
 
         def do_DELETE(self):
+            seen.append((self.path, None, "DELETE"))
             self.reply(200)
 
         def reply(self, code, data=b"", headers=None):
@@ -318,6 +328,12 @@ def web():
     server.server_close()
 
 
+def test_a_server_with_only_the_newer_protocol_is_ok(capsys, tmp_path):
+    _, got, _ = run(capsys, {"new": entry("modern"), "neither": entry("refuses")}, tmp_path)
+    assert (got["new"]["status"], got["new"]["tools"]) == ("ok", 2)  # both pages
+    assert got["neither"]["status"] == "broken" and "no initialize here" in got["neither"]["problems"][0]["problem"]
+
+
 @pytest.mark.parametrize("path, headers, status, says", [
     ("/json", {}, "ok", None), ("/sse-reply", {}, "ok", None),
     ("/401", {}, "sign-in", "needs a login"), ("/401", {"Authorization": "Bearer old"}, "broken", "rejected the credentials"),
@@ -329,6 +345,12 @@ def test_remote_servers(web, capsys, tmp_path, path, headers, status, says):
     assert got["s"]["status"] == status
     if says:
         assert says in got["s"]["problems"][0]["problem"]
+
+
+def test_a_remote_server_with_only_the_newer_protocol_is_ok(web, capsys, tmp_path):
+    _, got, _ = run(capsys, {"s": {"url": web[0] + "/modern"}}, tmp_path)
+    assert (got["s"]["status"], got["s"]["tools"]) == ("ok", 1)
+    assert [m for _, _, m in web[1]] == ["initialize", "server/discover", "tools/list"]  # and no session to delete
 
 
 def test_a_redirect_never_receives_the_credentials(web, capsys, tmp_path):
