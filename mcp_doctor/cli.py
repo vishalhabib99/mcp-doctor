@@ -46,6 +46,8 @@ def _print_llm_summary(drafter) -> None:
 SUITE_HELP = """\
 the suite, one command each:
   mcp-doctor checkup                    check the MCP servers installed in your own apps
+  mcp-doctor slim                       what each installed server's tools cost in tokens
+  mcp-doctor slim -- <command>          run a big server behind three small tools
   mcp-doctor [path]                     static scan: quality and security grades (this command)
   mcp-doctor [path] --fix | --diff      apply or preview the safe mechanical fixes
   mcp-doctor [path] --diff --llm        same, with parameter docs drafted by a local model (Ollama)
@@ -82,6 +84,10 @@ def main(argv: list[str] | None = None) -> int:
         from .checkup import main as checkup_main
 
         return checkup_main(argv[1:])
+    if argv[:1] == ["slim"]:
+        from .slim import main as slim_main
+
+        return slim_main(argv[1:])
     if argv[:1] == ["fuzz"]:
         # Runtime checks (formerly mcp-fuzz and mcp-reality-check) launch the server and call
         # it, so they need the MCP SDK, kept optional to keep the static scan light.

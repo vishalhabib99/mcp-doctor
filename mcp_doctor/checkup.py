@@ -70,6 +70,7 @@ class Result:
     tools: int | None = None
     tokens: int | None = None
     seconds: float | None = None
+    listed: list[dict] = field(default_factory=list)  # the definitions themselves, for `mcp-doctor slim`
 
 
 # --- finding the configs -----------------------------------------------------------
@@ -402,6 +403,22 @@ _TOKENS = re.compile(
     r"|(?i:(?<=bearer )\S+)"
     r"|(?i:(?<=key=)|(?<=token=)|(?<=secret=)|(?<=password=))[^&\s'\"]+"
 )
+
+
+def installed(configs: list[str]) -> list[Server]:
+    """Every server in the installed apps, or in these config files. Leaves out the ones in
+    the current folder's own config, which can be someone else's code."""
+    for c in configs:
+        if not Path(c).is_file():
+            raise FileNotFoundError(f"no such file: {c}")
+    home = Path.home()
+    servers: list[Server] = []
+    for app, path in [(Path(c).name, Path(c)) for c in configs] or user_configs(home):
+        try:
+            servers += read_servers(app, path) if path.is_file() else []
+        except (OSError, ValueError):
+            print(f"warning: skipped the {app} config, it can't be read", file=sys.stderr)
+    return merge(servers if configs else servers + plugin_servers(home) + extension_servers(home))
 
 
 def clean(text: str, server: Server) -> str:
@@ -958,7 +975,7 @@ def _check(server: Server, timeout: float) -> Result:
         problems = [(clean(p, server), fix) for p, fix in problems]
         # Rough size of what the agent reads: about four characters a token.
         tokens = sum(len(json.dumps({k: t.get(k) for k in ("name", "description", "inputSchema")})) for t in tools) // 4
-        return Result(server, WARN if problems else OK, problems, len(tools), tokens, seconds)
+        return Result(server, WARN if problems else OK, problems, len(tools), tokens, seconds, tools)
     except Failure as f:
         return Result(server, f.status, [(clean(f.problem, server), f.fix)])
     finally:
