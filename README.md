@@ -1,14 +1,16 @@
 # mcp-doctor
 
-**Find out which of your MCP servers are broken, and how to fix them.** One command checks the servers in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex:
+**Find the broken MCP servers in your AI apps, and repair them.** One command checks the servers in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex:
 
 ```bash
-uvx mcp-server-lint@latest checkup
+uvx mcp-server-lint@latest checkup --fix
 ```
 
-<p align="center"><img src="docs/checkup.svg" width="940" alt="Output of mcp-doctor checkup: two broken MCP servers with the cause and fix for each, one warning, two servers that need a login, and one that is OK"></p>
+It tries each repair first, shows you the change, and asks before it edits anything. Leave out `--fix` to only look.
 
-*`uvx mcp-server-lint checkup` on six servers. Real output, nothing edited ([how it's built](docs/demo/make_checkup.py)). [What it does and doesn't touch](#checkup).*
+<p align="center"><img src="docs/checkup.svg" width="940" alt="mcp-doctor checkup --fix finds two MCP servers that crash on start, shows that each works with an older mcp package, asks, and repairs both"></p>
+
+*A real run on three published servers, lightly trimmed ([how it's built](docs/demo/make_checkup.py)). [What it does and doesn't touch](#checkup).*
 
 When a server fails to start, its tools can just be missing, and your agent may not tell you why. On December 23, 2026, [at least 7 of the 50 most-downloaded Python MCP servers](https://dev.to/vishalhabib99/three-mcp-server-bugs-that-break-your-agent-before-the-model-gets-a-say-58i4) failed on a fresh install. [See which ones fail now](https://vishalhabib99.github.io/mcp-doctor/fresh-installs/).
 

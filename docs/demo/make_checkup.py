@@ -1,8 +1,9 @@
-"""Build docs/checkup.svg from docs/demo/checkup.txt, which is the unedited output of
-`mcp-doctor checkup --config mcp.json` (2026-12-23). The config held six servers:
-brave-search with no key, playwright, Linear and Notion as published; `notes`, a small
-FastMCP 1.x server started with `uvx --with mcp`, which installs mcp 2.x; and
-examples/one_bug_server on mcp 1.x as `weather`.
+"""Build docs/checkup.svg from docs/demo/checkup.txt: a real run of
+`mcp-doctor checkup --config mcp.json --fix` on 2026-12-24, answered with "y". The config
+held three published servers as they install that day: office-powerpoint-mcp-server,
+serper-mcp-server (with a made-up key) and mcp-server-time. Two things were changed in the
+output: the backup's folder is shown as the default one, and the token total and the
+"something wrong?" link are left out.
 
     python docs/demo/make_checkup.py
 """
@@ -11,7 +12,7 @@ from html import escape
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-COMMAND = "mcp-doctor checkup --config mcp.json"
+COMMAND = "mcp-doctor checkup --config mcp.json --fix"
 W, CH, LH, X, Y, CYCLE = 940, 8.13, 21, 24, 84, 16.0
 FG, DIM, GREEN = "#e6edf3", "#8b949e", "#3fb950"
 LABELS = {"BROKEN": "#f85149", "WARNING": "#d29922", "UP, LOGIN": "#58a6ff", "OK": GREEN}
@@ -41,6 +42,13 @@ for i, line in enumerate(lines, 1):
         spans = [(label, LABELS[label]), (name, FG), (facts, DIM)]
     elif line.strip().startswith("Fix: "):
         spans = [(line[:line.index("Fix: ") + 5], GREEN), (line[line.index("Fix: ") + 5:], FG)]
+    elif ": works with " in line:
+        delay += 0.9
+        name, how = line.split(": works with ")
+        spans = [(name, FG), (": works", GREEN), (" with " + how, DIM)]
+    elif line.startswith(("Trying", "To add", "Make these", "Repaired")):
+        delay += 0.9
+        spans = [(line, GREEN if line.startswith("Repaired") else FG)]
     else:
         spans = [(line, FG if line.startswith(" ") else DIM)]
     if line:
@@ -48,7 +56,7 @@ for i, line in enumerate(lines, 1):
     assert X + len(line) * CH < W - 10, f"too long for the frame: {line}"
 
 (HERE.parent / "checkup.svg").write_text(f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img"
- aria-label="mcp-doctor checkup finds two broken MCP servers, one with a warning, two that need a login and one that is OK, with a fix for each problem">
+ aria-label="mcp-doctor checkup --fix finds two broken MCP servers, starts each one with a repair to prove it works, asks, and then repairs both">
 <style>
 text{{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:13.5px;white-space:pre}}
 {"".join(css)}
@@ -57,7 +65,7 @@ text{{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",m
 <rect width="{W}" height="{H}" rx="12" fill="#0d1117"/>
 <rect width="{W}" height="54" rx="12" fill="#161b22"/><rect y="42" width="{W}" height="12" fill="#161b22"/>
 <circle cx="26" cy="27" r="6.5" fill="#ff5f57"/><circle cx="48" cy="27" r="6.5" fill="#febc2e"/><circle cx="70" cy="27" r="6.5" fill="#28c840"/>
-<text x="94" y="32" fill="{DIM}">which of my MCP servers are broken?</text>
+<text x="94" y="32" fill="{DIM}">repair my broken MCP servers</text>
 {"".join(body)}
 </svg>
 """)
