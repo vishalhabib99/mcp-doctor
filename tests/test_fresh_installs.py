@@ -51,3 +51,28 @@ def test_the_list_has_50_different_servers_and_no_real_keys():
     for s in servers:
         for key, value in s.get("env", {}).items():
             assert value in ("not-a-real-key", "https://example.invalid", "x", "us-east-1"), key
+
+
+def test_installed_reports_what_was_resolved_not_the_latest(monkeypatch):
+    def fake(cmd, **kwargs):
+        assert cmd[:5] == ["uvx", "--python", "3.13", "--from", "postgres-mcp"]
+        return run.subprocess.CompletedProcess(cmd, 0, stdout='["0.1.0", "2.4.1"]\n')
+    monkeypatch.setattr(run.subprocess, "run", fake)
+    assert run.installed({"name": "postgres-mcp"}, "3.13") == {"installed": "0.1.0", "mcp": "2.4.1"}
+
+
+@pytest.mark.parametrize("stdout", ["", "[null, null]"])
+def test_an_unknown_version_is_left_out(monkeypatch, stdout):
+    monkeypatch.setattr(run.subprocess, "run", lambda cmd, **k: run.subprocess.CompletedProcess(cmd, 1, stdout=stdout))
+    assert run.installed({"name": "x"}, "3.13") == {}
+
+
+def test_a_dotted_package_name_is_matched(monkeypatch, tmp_path):
+    # awslabs.aws-api-mcp-server is listed as awslabs-aws-api-mcp-server.
+    info = tmp_path / "awslabs_thing-1.2.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: awslabs.thing\nVersion: 1.2\n")
+    real = run.subprocess.run
+    monkeypatch.setattr(run.subprocess, "run", lambda cmd, **k: real(
+        [run.sys.executable, *cmd[cmd.index("-c"):]], stdout=k["stdout"], text=True, env={**k["env"], "PYTHONPATH": str(tmp_path)}))
+    assert run.installed({"name": "awslabs-thing"}, "3.13")["installed"] == "1.2"

@@ -35,8 +35,13 @@
     $("fails").textContent = "";
     by.fails.forEach(function (r) {
       var box = add($("fails"), "div", "", "fail");
-      add(box, "h3", r.name + " " + (r.version || ""));
+      add(box, "h3", r.name + " " + (r.installed || r.version || ""));
       add(box, "p", r.reason.charAt(0).toUpperCase() + r.reason.slice(1) + "." + (r.note ? " " + r.note : ""));
+      if (r.installed) {
+        var got = "Installed: " + r.name + " " + r.installed;
+        if (r.version && r.version !== r.installed) got += " (latest on PyPI is " + r.version + ")";
+        add(box, "p", got + (r.mcp ? ", mcp " + r.mcp : "") + ".", "meta");
+      }
       var meta = add(box, "p", r.downloads.toLocaleString("en-US") + " downloads a month · failing here since " + day(r.since), "meta");
       if (r.link) {
         meta.append(" · ");

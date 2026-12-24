@@ -55,6 +55,23 @@ def checkup(servers: list[dict], python: str, timeout: int) -> dict[str, dict]:
     return {r["name"]: r for r in json.loads(done.stdout)}
 
 
+def installed(server: dict, python: str) -> dict:
+    """The versions a fresh install really resolves to. uvx can fall back to an
+    older release without saying so, so PyPI's latest isn't proof of what ran."""
+    code = ("import importlib.metadata as m, json, re, sys\n"
+            "have = {re.sub('[-_.]+', '-', d.metadata['Name']).lower(): d.version for d in m.distributions()}\n"
+            "print(json.dumps([have.get(n) for n in sys.argv[1:]]))")
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "TMPDIR") if k in os.environ}
+    try:
+        done = subprocess.run(
+            ["uvx", "--python", python, "--from", server["name"], "python", "-c", code, server["name"], "mcp"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env, timeout=180)
+        version, sdk = json.loads(done.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return {}
+    return {k: v for k, v in (("installed", version), ("mcp", sdk)) if v}
+
+
 def settle(runs: list[dict]) -> dict:
     """One verdict from a server's result on each Python version."""
     started = next((r for r in runs if r["status"] in ("ok", "warning")), None)
@@ -95,12 +112,14 @@ def main() -> int:
     for s in servers:
         row = {"name": s["name"], "downloads": s["downloads"], **settle(runs[s["name"]])}
         row["version"] = ((fetch(f"https://pypi.org/pypi/{s['name']}/json") or {}).get("info") or {}).get("version")
+        # The newest Python tried for this server is the one its result came from.
+        row.update(installed(s, PYTHONS[len(runs[s["name"]]) - 1]))
         if row["status"] == "fails":
             old = before.get(s["name"], {})
             row["since"] = old.get("since", today) if old.get("status") == "fails" else today
             row.update({k: s[k] for k in ("note", "link") if k in s})
         rows.append(row)
-        print(f"{row['status']:<10} {row['name']} {row['version']}  {row.get('reason', '')}")
+        print(f"{row['status']:<10} {row['name']} {row.get('installed')} (latest {row['version']}, mcp {row.get('mcp')})  {row.get('reason', '')}")
     if not any(r["status"] == "starts" for r in rows):
         print("error: nothing started, so the run itself is broken; not writing results", file=sys.stderr)
         return 1
