@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cannot find module or package imported from _npx: how to fix the MCP server</title>
+  <meta name="description" content="ERR_MODULE_NOT_FOUND from a path with _npx in it, or NODE_MODULE_VERSION, means the copy npx saved is damaged or was made for another Node. How to fix only that copy.">
+  <meta property="og:title" content="Cannot find module or package imported from _npx: how to fix the MCP server">
+  <meta property="og:description" content="ERR_MODULE_NOT_FOUND from a path with _npx in it, or NODE_MODULE_VERSION, means the copy npx saved is damaged or was made for another Node. How to fix only that copy.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vishalhabib99.github.io/mcp-doctor/errors/npx-cannot-find-package/">
+  <link rel="canonical" href="https://vishalhabib99.github.io/mcp-doctor/errors/npx-cannot-find-package/">
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-header">
+    <h1>Cannot find module or package … imported from … _npx: how to fix the MCP server</h1>
+    <p class="tagline">The copy that <code>npx</code> saved is damaged. Reinstalling the app won't help, but replacing that one copy often does.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>The error</h2>
+      <pre class="badge-snippet">Error [ERR_MODULE_NOT_FOUND]: Cannot find module &#x27;/Users/you/.npm/_npx/a3241bba59c344f5/node_modules/minimatch/dist/esm/index.min.js&#x27; imported from …</pre>
+      <p>It can also say <code>Cannot find package</code>. The names and the 16 characters after <code>_npx</code> will differ. Your app may only say <a href="../mcp-error-32000-connection-closed/">MCP error -32000: Connection closed</a>.</p>
+      <p><strong>Why:</strong> <code>npx</code> keeps a copy of each package it runs. If files are missing inside that copy, <code>npx</code> doesn't notice, so the server crashes the same way on every start. (In our test with npm 11.19, it put back a package that was missing completely, but not files missing inside one.)</p>
+    </section>
+    <section id="fix">
+      <h2>Fix it with one command</h2>
+      <pre class="badge-snippet">uvx mcp-server-lint@latest checkup --fix</pre>
+      <p>It finds the MCP servers in your apps and starts each one. For this crash, it tries a fresh copy in a temporary folder. Only if the server starts from it does it ask to set the damaged copy aside. It renames the old copy and deletes nothing. It needs <a href="https://docs.astral.sh/uv">uv</a>.</p>
+    </section>
+    <section id="by-hand">
+      <h2>Fix it by hand</h2>
+      <ol>
+        <li>Find the folder named in the error, such as <code>~/.npm/_npx/a3241bba59c344f5</code>. On Windows it's usually in <code>%LocalAppData%\npm-cache\_npx</code>.</li>
+        <li>Delete that one folder. The others belong to other packages.</li>
+        <li>Restart the app. <code>npx</code> downloads the package again.</li>
+      </ol>
+    </section>
+    <section id="node-version">
+      <h2>NODE_MODULE_VERSION, or "compiled against a different Node.js version"</h2>
+      <pre class="badge-snippet">Error: The module &#x27;…/_npx/…/better_sqlite3.node&#x27; was compiled against a different Node.js version</pre>
+      <p><strong>Why:</strong> Some packages include a part built for one version of Node. You changed Node after <code>npx</code> saved its copy.</p>
+      <p><strong>Fix:</strong> The same as above. The fresh copy is built for the Node you have now. If your terminal and your app use different versions of Node, it can come back; put the full path to one <code>npx</code> in <code>command</code>.</p>
+    </section>
+    <section id="published-broken">
+      <h2>If a fresh copy fails the same way</h2>
+      <p>Then the package itself was published with a part missing, and <code>checkup --fix</code> tells you so. Tell the maintainer, and use an older version until it's fixed, for example <code>package-name@1.2.3</code> in <code>args</code>.</p>
+    </section>
+    <section id="local">
+      <h2>If the path has no _npx in it</h2>
+      <p>The server runs from a folder on your computer and its packages aren't installed. Run <code>npm install</code> in that folder, then its build step if it has one.</p>
+    </section>
+    <section>
+      <h2>Still stuck?</h2>
+      <p><a href="../">See the other start-up errors</a>, or <a href="https://github.com/vishalhabib99/mcp-doctor/issues/new?template=bug.yml">send yours to mcp-doctor</a>, with keys and private paths removed.</p>
+    </section>
+  </main>
+
+  <footer class="page-footer">
+    <p><a href="../../">mcp-doctor</a> · <a href="../">Other MCP server errors</a> · <a href="../../python-tools/">Python tools that crash</a> · <a href="../../check/">Check a server's code</a> · <a href="https://github.com/vishalhabib99/mcp-doctor">GitHub</a></p>
+  </footer>
+</body>
+</html>

@@ -16,7 +16,7 @@ uvx mcp-server-lint@latest revive thefuck
 uvx mcp-server-lint@latest checkup --fix
 ```
 
-It tries each repair first, shows you the change, and asks before it edits anything. Leave out `--fix` to only look.
+It tries each repair first, shows you the change, and asks before it edits anything. Leave out `--fix` to only look. Have an error message? Look it up: [MCP error -32000](https://vishalhabib99.github.io/mcp-doctor/errors/mcp-error-32000-connection-closed/), [Cannot find package … _npx](https://vishalhabib99.github.io/mcp-doctor/errors/npx-cannot-find-package/), [No module named 'mcp.server.fastmcp'](https://vishalhabib99.github.io/mcp-doctor/errors/no-module-named-mcp-server-fastmcp/), or [all of them](https://vishalhabib99.github.io/mcp-doctor/errors/).
 
 <p align="center"><img src="docs/checkup.svg" width="940" alt="mcp-doctor checkup --fix finds two MCP servers that crash on start, shows that each works with an older mcp package, asks, and repairs both"></p>
 
