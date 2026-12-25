@@ -791,3 +791,19 @@ def test_a_tool_list_cut_off_at_the_page_limit_is_not_remembered(home, capsys, m
     monkeypatch.setattr(checkup, "MAX_PAGES", 2)
     main(["checkup", "--json"])
     assert history.load()["Cursor: s"]["tools"] == ["a", "b"]
+
+
+@pytest.mark.parametrize("name, text, warned", [
+    (".mcp.json", '{"mcpServers": {"a": {"command": "x",}}}', True),
+    (".mcp.json", '{\n  // mine\n  "mcpServers": {"a": {"command": "x"}}}', True),
+    (".claude.json", '{"mcpServers": {"a": {"command": "x"},}}', True),
+    (".mcp.json", '{"mcpServers": {"a": {"command": "x"}}}', False),
+    ("mcp.json", '{"mcpServers": {"a": {"command": "x",}}}', False),  # VS Code allows both
+])
+def test_warns_about_a_config_claude_code_cannot_read(capsys, tmp_path, name, text, warned):
+    path = tmp_path / name
+    path.write_text(text)
+    assert main(["checkup", "--config", str(path), "--list"]) == 0
+    out = capsys.readouterr()
+    assert out.out.startswith("a ")
+    assert ("Claude Code can't read" in out.err) is warned
