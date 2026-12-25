@@ -794,16 +794,18 @@ def test_a_tool_list_cut_off_at_the_page_limit_is_not_remembered(home, capsys, m
 
 
 @pytest.mark.parametrize("name, text, warned", [
-    (".mcp.json", '{"mcpServers": {"a": {"command": "x",}}}', True),
-    (".mcp.json", '{\n  // mine\n  "mcpServers": {"a": {"command": "x"}}}', True),
-    (".claude.json", '{"mcpServers": {"a": {"command": "x"},}}', True),
-    (".mcp.json", '{"mcpServers": {"a": {"command": "x"}}}', False),
-    ("mcp.json", '{"mcpServers": {"a": {"command": "x",}}}', False),  # VS Code allows both
+    (".mcp.json", '{"mcpServers": {"a": {"command": "x",}}}', "Claude Code"),
+    (".mcp.json", '{\n  // mine\n  "mcpServers": {"a": {"command": "x"}}}', "Claude Code"),
+    (".claude.json", '{"mcpServers": {"a": {"command": "x"},}}', "Claude Code"),
+    ("claude_desktop_config.json", '{"mcpServers": {"a": {"command": "x",}}}', "Claude Desktop"),
+    ("claude_desktop_config.json", '{"mcpServers": {"a": {"command": "x"}}}', None),
+    (".mcp.json", '{"mcpServers": {"a": {"command": "x"}}}', None),
+    ("mcp.json", '{"mcpServers": {"a": {"command": "x",}}}', None),  # VS Code allows both
 ])
-def test_warns_about_a_config_claude_code_cannot_read(capsys, tmp_path, name, text, warned):
+def test_warns_about_a_config_its_app_cannot_read(capsys, tmp_path, name, text, warned):
     path = tmp_path / name
     path.write_text(text)
     assert main(["checkup", "--config", str(path), "--list"]) == 0
     out = capsys.readouterr()
     assert out.out.startswith("a ")
-    assert ("Claude Code can't read" in out.err) is warned
+    assert (f"{warned} can't read" in out.err) if warned else "can't read" not in out.err
