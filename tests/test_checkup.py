@@ -809,3 +809,29 @@ def test_warns_about_a_config_its_app_cannot_read(capsys, tmp_path, name, text, 
     out = capsys.readouterr()
     assert out.out.startswith("a ")
     assert (f"{warned} can't read" in out.err) if warned else "can't read" not in out.err
+
+
+@pytest.mark.parametrize("error, options", [
+    ("ModuleNotFoundError: No module named 'distutils'", ["--python", "3.11"]),
+    ("ModuleNotFoundError: No module named 'audioop'", ["--python", "3.12"]),
+    ("RuntimeError: There is no current event loop in thread 'MainThread'.", ["--python", "3.13"]),
+    ("AttributeError: module 'inspect' has no attribute 'getargspec'", ["--python", "3.10"]),
+    ("ModuleNotFoundError: No module named 'pkg_resources'", ["--with", "setuptools<81"]),
+])
+def test_what_a_newer_python_or_setuptools_dropped_can_be_repaired(error, options):
+    uvx = checkup.explain_stderr(error, checkup.Server("s", ["a"], command="uvx", args=["s"]), "it exits")
+    assert uvx.repair == options and "missing" not in uvx.problem
+    # Only uvx takes these options.
+    python = checkup.explain_stderr(error, checkup.Server("s", ["a"], command="python3", args=["s.py"]), "it exits")
+    assert python.repair is None and "`args`" not in python.fix
+
+
+def test_a_python_the_user_picked_is_not_replaced():
+    server = checkup.Server("s", ["a"], command="uvx", args=["--python", "3.13", "s"])
+    failure = checkup.explain_stderr("ModuleNotFoundError: No module named 'distutils'", server, "it exits")
+    assert failure.repair is None and "Python 3.11" in failure.fix
+
+
+def test_a_module_that_is_just_missing_still_says_so():
+    failure = checkup.explain_stderr("No module named 'numpy'", checkup.Server("s", ["a"], command="uvx", args=["s"]), "it exits")
+    assert "`numpy` is missing" in failure.problem and failure.repair is None

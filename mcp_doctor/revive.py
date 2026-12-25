@@ -23,42 +23,14 @@ from mcp_doctor import checkup, thanks
 NEWEST, OLDEST = 15, 9  # Python 3 minors: where to start when uv doesn't say, and where to stop
 UNSUPPORTED = 10  # this Python 3 minor and older no longer get security fixes (3.10 ended in October 2026)
 
-# Modules that left the standard library -> the last Python 3 minor that has them.
-_REMOVED = {
-    **dict.fromkeys(("asynchat", "asyncore", "distutils", "imp", "smtpd"), 11),
-    **dict.fromkeys((
-        "aifc", "audioop", "cgi", "cgitb", "chunk", "crypt", "imghdr", "lib2to3", "mailcap", "msilib", "nis",
-        "nntplib", "ossaudiodev", "pipes", "sndhdr", "spwd", "sunau", "telnetlib", "uu", "xdrlib",
-        "pyaudioop",  # what pydub falls back to when audioop is gone
-    ), 12),
-}
-
 # Missing module -> the package that has it. Never guess this from the module's name: anyone can
 # publish a package under a name that people are likely to be missing.
 _PACKAGE = {
-    "attr": "attrs", "click": "click", "packaging": "packaging", "pkg_resources": "setuptools<81",
+    "attr": "attrs", "click": "click", "packaging": "packaging", "pkg_resources": checkup.OLD_SETUPTOOLS,
     "psycopg_binary": "psycopg[binary]", "requests": "requests", "six": "six",
     "typing_extensions": "typing_extensions", "yaml": "pyyaml",
 }
 
-# Names that left a standard library module -> the last Python 3 minor that has them.
-_REMOVED_NAMES = {
-    ("collections", r"[A-Z]\w*"): 9,  # they live in collections.abc now
-    ("inspect", "getargspec|formatargspec"): 10,
-    ("asyncio", "coroutine"): 10,
-    ("configparser", "SafeConfigParser"): 11,
-    ("pkgutil", "ImpImporter|ImpLoader"): 11,
-    ("locale", "format"): 11,
-    ("ssl", "wrap_socket"): 11,
-    ("ast", "Str|Num|Bytes|NameConstant|Ellipsis"): 13,
-    ("pkgutil", "find_loader|get_loader"): 13,
-}
-_REMOVED_ERRORS = [
-    *((re.compile(rf"module '{module}' has no attribute '(?:{names})'|cannot import name '(?:{names})' from '{module}'"), last)
-      for (module, names), last in _REMOVED_NAMES.items()),
-    (re.compile(r"'\w*ConfigParser' object has no attribute 'readfp'"), 11),
-    (re.compile(r"There is no current event loop in thread 'MainThread'"), 13),  # it used to make one
-]
 _MISSING = re.compile(r"No module named '([\w.]+)'")
 _SPEC = re.compile(r"([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(\[[\w,.-]+\])?")
 
@@ -193,11 +165,11 @@ def next_step(found: Try, minor: int, added: list[str]) -> tuple[int, str | None
     # The last one named is usually the one that stopped it, except where a library lists all it tried.
     for module in reversed(_MISSING.findall(found.text)):
         top = module.partition(".")[0]
-        if minor > _REMOVED.get(top, 99):
-            return _REMOVED[top], None
+        if minor > checkup.REMOVED_MODULES.get(top, 99):
+            return checkup.REMOVED_MODULES[top], None
         if top in _PACKAGE and _PACKAGE[top] not in added:
             return minor, _PACKAGE[top]
-    for error, last in _REMOVED_ERRORS:
+    for error, last in checkup.REMOVED_ERRORS:
         if minor > last and error.search(found.text):
             return last, None
     if "on this Python" not in found.why:
