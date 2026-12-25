@@ -13,6 +13,7 @@ secrets. A download or network problem says nothing about a tool, so it's
 from __future__ import annotations
 
 import concurrent.futures
+import ctypes.util
 import datetime
 import json
 import os
@@ -29,10 +30,11 @@ PYTHON = "3.15"  # the fresh install; every tool on the page crashed on this one
 TIMEOUT = 300  # seconds for each command, downloads included
 
 # `fix` and `error` are quoted from the page; tests/test_python_tools.py keeps them the same.
+# `only_without`: a system library that hides the crash. With it, a normal start proves nothing.
 TOOLS = [
     {"name": "thefuck", "exe": "thefuck", "error": "No module named 'distutils'",
      "fix": "uv tool install --python 3.11 thefuck"},
-    {"name": "pgcli", "exe": "pgcli", "error": "no pq wrapper available",
+    {"name": "pgcli", "exe": "pgcli", "error": "no pq wrapper available", "only_without": "pq",
      "fix": "uv tool install --with 'psycopg[binary]' pgcli"},
     {"name": "shell-gpt", "exe": "sgpt", "error": "No module named 'click'",
      "fix": "uv tool install --with click shell-gpt"},
@@ -44,8 +46,9 @@ TOOLS = [
      "fix": "uv tool install --python 3.13 pyatv"},
 ]
 
-WORKS, STARTS, FIX_FAILS, UNKNOWN = (
-    "crashes, and the fix works", "no longer crashes here", "the fix fails", "couldn't tell")
+WORKS, STARTS, HIDDEN, FIX_FAILS, UNKNOWN = (
+    "crashes, and the fix works", "no longer crashes", "can't crash here: this machine has the library it needs",
+    "the fix fails", "couldn't tell")
 
 NETWORK = re.compile(
     r"failed to (fetch|download)|error sending request|dns error|temporary failure in name resolution"
@@ -85,11 +88,13 @@ def judge(code: int | None, output: str) -> str:
     return "crashes"
 
 
-def verdict(fresh: str, fixed: str) -> str:
-    if fresh == "starts":
+def verdict(fresh: str, fixed: str, hidden: bool = False) -> str:
+    if fresh == "starts" and not hidden:
         return STARTS
     if fixed == "crashes":
         return FIX_FAILS
+    if (fresh, fixed) == ("starts", "starts"):
+        return HIDDEN
     return WORKS if (fresh, fixed) == ("crashes", "starts") else UNKNOWN
 
 
@@ -119,9 +124,10 @@ def check(tool: dict[str, str], python_dir: str) -> dict:
         if fixed["result"] != "starts":
             fixed["error"] = last_error(output)
         _, listed = run(["uv", "tool", "list"], env, tmp)
+    hidden = "only_without" in tool and ctypes.util.find_library(tool["only_without"]) is not None
     version = re.search(rf"^{re.escape(tool['name'])} v(\S+)", listed, re.M)
     return {"name": tool["name"], "version": version.group(1) if version else None, "fix": tool["fix"],
-            "verdict": verdict(fresh["result"], fixed["result"]), "fresh": fresh, "fixed": fixed}
+            "verdict": verdict(fresh["result"], fixed["result"], hidden), "fresh": fresh, "fixed": fixed}
 
 
 def table(rows: list[dict], where: str) -> str:
@@ -155,7 +161,7 @@ def main() -> int:
         Path(sys.argv[1]).write_text(json.dumps(
             {"checked": today, "system": platform.platform(), "uv": uv, "python": PYTHON, "tools": rows}, indent=1) + "\n")
     for row in rows:
-        if row["verdict"] != WORKS:
+        if row["verdict"] not in (WORKS, HIDDEN):
             print(f"::warning title=Python tools page::{row['name']}: {row['verdict']}")
     return 1 if any(row["verdict"] == FIX_FAILS for row in rows) else 0
 

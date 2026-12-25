@@ -48,6 +48,12 @@ def test_verdict(fresh, fixed, expected):
     assert tools.verdict(fresh, fixed) == expected
 
 
+def test_verdict_when_a_system_library_hides_the_crash():
+    assert tools.verdict("starts", "starts", hidden=True) == tools.HIDDEN
+    assert tools.verdict("starts", "crashes", hidden=True) == tools.FIX_FAILS
+    assert tools.verdict("crashes", "starts", hidden=True) == tools.WORKS
+
+
 def test_last_error_skips_hints_and_control_characters():
     assert tools.last_error(CRASH + "- couldn't import something\n") == "ModuleNotFoundError: No module named 'click'"
     assert tools.last_error("error: too new\nError: command failed", "too new") == "error: too new"
