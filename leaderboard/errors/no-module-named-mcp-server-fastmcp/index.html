@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>No module named 'mcp.server.fastmcp': what it means and how to fix it</title>
+  <meta name="description" content="Why Python says No module named &#x27;mcp.server.fastmcp&#x27; or cannot import name &#x27;FastMCP&#x27; from &#x27;mcp.server&#x27;, how to tell the four causes apart, and the fix for each one.">
+  <meta property="og:title" content="No module named &#x27;mcp.server.fastmcp&#x27;: what it means and how to fix it">
+  <meta property="og:description" content="Why Python says No module named &#x27;mcp.server.fastmcp&#x27; or cannot import name &#x27;FastMCP&#x27; from &#x27;mcp.server&#x27;, how to tell the four causes apart, and the fix for each one.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vishalhabib99.github.io/mcp-doctor/errors/no-module-named-mcp-server-fastmcp/">
+  <link rel="canonical" href="https://vishalhabib99.github.io/mcp-doctor/errors/no-module-named-mcp-server-fastmcp/">
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-header">
+    <h1>No module named 'mcp.server.fastmcp': what it means and how to fix it</h1>
+    <p class="tagline">Usually, the code was written for version 1 of the <code>mcp</code> package and got version 2. Ask for <code>mcp&lt;2</code> and it works again.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>The quick fix</h2>
+      <p><strong>An MCP server in Claude, Cursor or another app, started with <code>uvx</code>:</strong> add the older version to the start of its <code>args</code>, then restart the app.</p>
+      <pre class="badge-snippet">&quot;command&quot;: &quot;uvx&quot;,
+&quot;args&quot;: [&quot;--with&quot;, &quot;mcp&lt;2&quot;, &quot;SERVER-NAME&quot;]</pre>
+      <p><strong>Your own code, or a server you installed with pip:</strong> run this in the same environment.</p>
+      <pre class="badge-snippet">pip install &quot;mcp&gt;=1.2,&lt;2&quot;</pre>
+      <p><strong>Not sure which server it is?</strong> This checks the MCP servers in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex. With <code>--fix</code>, it tries the repair on servers started with <code>uvx</code>, and asks before it edits your config.</p>
+      <pre class="badge-snippet">uvx mcp-server-lint@latest checkup --fix</pre>
+    </section>
+    <section id="causes">
+      <h2>Which cause is yours?</h2>
+      <p>The end of the error tells you. First see which version you have, if any:</p>
+      <pre class="badge-snippet">pip show mcp</pre>
+    </section>
+    <section id="mcp-2">
+      <h2>1. You have mcp 2</h2>
+      <pre class="badge-snippet">ModuleNotFoundError: No module named &#x27;mcp.server.fastmcp&#x27;. This is mcp 2.x, where FastMCP was renamed to MCPServer</pre>
+      <p><strong>Why:</strong> mcp 2.0.0 came out on July 28, 2026 and renamed <code>FastMCP</code>. Code that asks for just <code>mcp</code>, with no upper limit, now gets version 2.</p>
+      <p><strong>Fix:</strong> use <code>mcp&lt;2</code> as above. If it's your code, you can move to version 2 instead. The import becomes:</p>
+      <pre class="badge-snippet">from mcp.server.mcpserver import MCPServer</pre>
+      <p>Other things changed too, so follow the <a href="https://py.sdk.modelcontextprotocol.io/v2/migration/">migration guide</a>. If other people install your server, put <code>mcp&lt;2</code> in its dependencies until you've moved.</p>
+    </section>
+    <section id="old-mcp">
+      <h2>2. Your mcp is older than 1.2</h2>
+      <pre class="badge-snippet">ModuleNotFoundError: No module named &#x27;mcp.server.fastmcp&#x27;</pre>
+      <p><strong>Why:</strong> <code>FastMCP</code> was added to the package in version 1.2.0. Early 2.x versions show this same short error, so check your version with <code>pip show mcp</code>.</p>
+      <p><strong>Fix:</strong></p>
+      <pre class="badge-snippet">pip install --upgrade &quot;mcp&gt;=1.2,&lt;2&quot;</pre>
+    </section>
+    <section id="not-installed">
+      <h2>3. mcp isn't installed where the code runs</h2>
+      <pre class="badge-snippet">ModuleNotFoundError: No module named &#x27;mcp&#x27;</pre>
+      <p><strong>Why:</strong> the error stops at <code>mcp</code>. Often the package is installed, but for a different Python than the one that runs the server.</p>
+      <p><strong>Fix:</strong> install it with the same Python that starts the server:</p>
+      <pre class="badge-snippet">python -m pip install &quot;mcp&gt;=1.2,&lt;2&quot;</pre>
+      <p>In an app's config, give the full path to that Python as the <code>command</code>.</p>
+    </section>
+    <section id="own-file">
+      <h2>4. Your own file is called mcp.py</h2>
+      <pre class="badge-snippet">ModuleNotFoundError: No module named &#x27;mcp.server&#x27;; &#x27;mcp&#x27; is not a package</pre>
+      <p><strong>Why:</strong> Python finds your <code>mcp.py</code> before the real package.</p>
+      <p><strong>Fix:</strong> rename your file.</p>
+    </section>
+    <section id="fastmcp">
+      <h2>Is <code>from fastmcp import FastMCP</code> the same thing?</h2>
+      <p>No. <code>fastmcp</code> is a separate package with its own versions. If the error names <code>fastmcp.tools.tool</code> or <code>fastmcp.server.proxy</code>, see <a href="../#fastmcp-4">the fastmcp 4 crash</a>.</p>
+    </section>
+    <section>
+      <h2>How this was checked</h2>
+      <p>Each error above was reproduced on December 24, 2026, with mcp 2.4.1, 1.1.0, no mcp, and a file named <code>mcp.py</code>. The import works with <code>mcp&lt;2</code>.</p>
+      <p>Still stuck? <a href="https://github.com/vishalhabib99/mcp-doctor/issues/new?template=bug.yml">Send the error to mcp-doctor</a>, with keys and private paths removed.</p>
+    </section>
+  </main>
+
+  <footer class="page-footer">
+    <p><a href="../../">mcp-doctor</a> · <a href="../">Other MCP server errors</a> · <a href="../../python-tools/">Python tools that crash</a> · <a href="../../check/">Check a server's code</a> · <a href="https://github.com/vishalhabib99/mcp-doctor">GitHub</a></p>
+  </footer>
+</body>
+</html>

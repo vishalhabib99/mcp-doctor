@@ -30,6 +30,7 @@
       <li><a href="#not-json">Unexpected token … is not valid JSON</a></li>
       <li><a href="#enoent">spawn npx ENOENT</a></li>
       <li><a href="#mcp-2">No module named 'mcp.server.fastmcp'</a></li>
+      <li><a href="#fastmcp-4">No module named 'fastmcp.tools.tool'</a></li>
       <li><a href="#pydantic">cannot import name 'eval_type_backport' from 'pydantic'</a></li>
       <li><a href="#python-version">No solution found: it needs a newer Python</a></li>
       <li><a href="#old-version">uvx runs an old version of the server</a></li>
@@ -84,6 +85,18 @@ AttributeError: &#x27;Server&#x27; object has no attribute &#x27;list_tools&#x27
       <pre class="badge-snippet">&quot;command&quot;: &quot;uvx&quot;,
 &quot;args&quot;: [&quot;--with&quot;, &quot;mcp&lt;2&quot;, &quot;SERVER-NAME&quot;]</pre>
       <p>If you maintain the server, pin <code>mcp&lt;2</code> or follow the <a href="https://github.com/modelcontextprotocol/python-sdk/blob/main/docs/migration.md">migration guide</a>. <code>FastMCP</code> is now called <code>MCPServer</code>.</p>
+      <p>Not using <code>uvx</code>, or that didn't help? <a href="no-module-named-mcp-server-fastmcp/">All four causes of this error, and how to tell them apart</a>.</p>
+    </section>
+    <section id="fastmcp-4">
+      <h2>No module named 'fastmcp.tools.tool'</h2>
+      <pre class="badge-snippet">ModuleNotFoundError: No module named &#x27;fastmcp.tools.tool&#x27;
+ModuleNotFoundError: No module named &#x27;fastmcp.server.proxy&#x27;
+ModuleNotFoundError: No module named &#x27;fastmcp.server.openapi&#x27;</pre>
+      <p><strong>Why:</strong> The server was written for an older version of the <code>fastmcp</code> package and got version 4, which removed these modules.</p>
+      <p><strong>Fix:</strong> Add the older version to the start of the server's <code>args</code>:</p>
+      <pre class="badge-snippet">&quot;command&quot;: &quot;uvx&quot;,
+&quot;args&quot;: [&quot;--with&quot;, &quot;fastmcp&lt;4&quot;, &quot;SERVER-NAME&quot;]</pre>
+      <p>If you maintain the server, pin <code>fastmcp&lt;4</code> until you've moved to the new version.</p>
     </section>
     <section id="pydantic">
       <h2>cannot import name 'eval_type_backport' from 'pydantic'</h2>
