@@ -112,6 +112,8 @@ def user_configs(home: Path) -> list[tuple[str, Path]]:
         ("Kiro", home / ".kiro" / "settings" / "mcp.json"),
         ("Gemini CLI", home / ".gemini" / "settings.json"),
         ("Codex", Path(os.environ.get("CODEX_HOME") or home / ".codex") / "config.toml"),
+        ("Cline", Path(os.environ.get("CLINE_MCP_SETTINGS_PATH")
+                       or home / ".cline" / "data" / "settings" / "cline_mcp_settings.json")),
     ]
 
 
@@ -231,7 +233,7 @@ def _parse_server(name: str, app: str, raw, cwd: str | None, given: dict | None 
             if raw.get("bearer_token_env_var"):
                 headers["Authorization"] = "Bearer ${" + str(raw["bearer_token_env_var"]) + "}"
             server.headers = {k: expand(v) for k, v in headers.items()}
-            server.sse = raw.get("type") == "sse"
+            server.sse = raw.get("type") == "sse" or (app == "Cline" and "type" not in raw)
         else:
             server.skip = "its config entry has no command or url"
     except _Unset as e:
@@ -1275,7 +1277,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="mcp-doctor checkup",
         description="Check the MCP servers installed in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Kiro, "
-        "Gemini CLI and Codex, in Claude Code plugins, and in Claude Desktop extensions. Starts each one the way the app does, lists its tools, and says what's broken and "
+        "Gemini CLI, Codex and Cline, in Claude Code plugins, and in Claude Desktop extensions. Starts each one the way the app does, lists its tools, and says what's broken and "
         "how to fix it. Never calls a tool. Exits 1 if a server is broken.",
     )
     parser.add_argument("names", nargs="*", metavar="NAME", help="check only these servers (default: all)")
