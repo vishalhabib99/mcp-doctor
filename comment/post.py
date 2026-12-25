@@ -105,7 +105,7 @@ def run(gh: GitHub, handoff: Path, head_owner: str, head_branch: str, head_sha: 
         return 0
 
     if comment_file.exists():
-        body = comment_body(comment_file.read_text(errors="replace"))
+        body = comment_body(comment_file.read_text(encoding="utf-8", errors="replace"))
         mine = [c for c in gh.call("GET", f"issues/{pr}/comments?per_page=100") or []
                 if c.get("user", {}).get("login") == BOT and MARKER in (c.get("body") or "")]
         try:
@@ -119,7 +119,7 @@ def run(gh: GitHub, handoff: Path, head_owner: str, head_branch: str, head_sha: 
 
     if review_file.exists():
         try:
-            review = clean_review(json.loads(review_file.read_text()), head_sha)
+            review = clean_review(json.loads(review_file.read_text(encoding="utf-8")), head_sha)
         except ValueError:
             review = None
         if review:

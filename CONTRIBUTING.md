@@ -19,8 +19,8 @@ git clone https://github.com/YOUR-USERNAME/mcp-doctor.git   # your fork
 cd mcp-doctor
 python -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -e '.[dev]'
-pytest
+pip install -e ".[dev]"
+pytest -n auto                 # about a minute
 ```
 
 While you work, run only the tests for the part you're changing, for example `pytest tests/test_security_analyzer.py`.
@@ -58,7 +58,7 @@ mcp-doctor checkup --list          # the MCP servers in your apps; starts nothin
 - **No new dependencies** unless the issue says so.
 - **Leave the version number alone.** It changes at release.
 
-Run `pytest` before you open the pull request. If it's your first one here, CI may wait for a maintainer to start it. A draft is fine if you want early feedback.
+Run `pytest -n auto` before you open the pull request. If it's your first one here, CI may wait for a maintainer to start it. A draft is fine if you want early feedback.
 
 ## Reporting a wrong finding
 

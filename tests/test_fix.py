@@ -7,7 +7,7 @@ from mcp_doctor.fix import apply_fixes
 
 def write(tmp_path: Path, name: str, content: str) -> Path:
     p = tmp_path / name
-    p.write_text(dedent(content))
+    p.write_text(dedent(content), encoding="utf-8")
     return p
 
 
@@ -668,3 +668,38 @@ def test_official_sdk_json_file_path_is_still_fixed(tmp_path):
     fixed = (tmp_path / "server.py").read_text()
     assert "file_path: str | None = None" in fixed and "output_path: str | None = None" in fixed
     assert skipped == []
+
+
+ONE_FIX = """from mcp.server.fastmcp import FastMCP
+mcp = FastMCP("x")
+
+@mcp.tool()
+def run(city: str = None) -> str:
+    \"\"\"Get the weather \u2014 today only.
+
+    Args:
+        city: City name, such as \u6771\u4eac.
+    \"\"\"
+    return city
+"""
+
+
+def test_a_fix_changes_only_its_own_line_whatever_the_line_endings(tmp_path):
+    # Every line of a "\r\n" file used to come back as "\n", so a one-line fix
+    # was a whole-file diff. On Windows the reverse happened to "\n" files.
+    for newline in ("\n", "\r\n"):
+        path = tmp_path / "server.py"
+        before = ONE_FIX.replace("\n", newline).encode("utf-8")
+        path.write_bytes(before)
+        assert apply_fixes(tmp_path, analyze_repo(tmp_path)) == ["server.py"]
+        old, new = before.split(b"\n"), path.read_bytes().split(b"\n")
+        assert len(old) == len(new)
+        assert [i for i, (a, b) in enumerate(zip(old, new)) if a != b] == [4]
+
+
+def test_a_file_that_is_not_utf8_is_left_alone(tmp_path):
+    path = tmp_path / "server.py"
+    before = b"# -*- coding: latin-1 -*-\n" + ONE_FIX.replace("\u2014", "\u00e9").replace("\u6771\u4eac", "X").encode("latin-1")
+    path.write_bytes(before)
+    apply_fixes(tmp_path, analyze_repo(tmp_path))
+    assert path.read_bytes() == before

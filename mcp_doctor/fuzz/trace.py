@@ -19,7 +19,7 @@ from mcp_doctor.fuzz.engine import FuzzReport
 
 
 def write_jsonl_trace(report: FuzzReport, path: str) -> None:
-    with open(path, "w") as fh:
+    with open(path, "w", encoding="utf-8") as fh:
         fh.write(json.dumps({
             "event": "session.meta",
             "serverCommand": report.server_command,

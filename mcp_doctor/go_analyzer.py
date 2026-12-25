@@ -1133,7 +1133,7 @@ def find_go_tools(root: Path) -> tuple[list[ToolFinding], list[str]]:
     const_registry = _merge_const_strings([_collect_const_strings(fr, fs) for _f, fr, fs in parsed])
 
     for f, file_root, src in parsed:
-        rel = str(f.relative_to(root))
+        rel = f.relative_to(root).as_posix()
         local_factories = _collect_local_tool_factories(file_root, src)
         local_new_tool_vars = _collect_local_new_tool_vars(file_root, src)
         for node in _walk(file_root):
@@ -1337,7 +1337,7 @@ def find_go_tools(root: Path) -> tuple[list[ToolFinding], list[str]]:
         mcp_aliases = _mark3labs_mcp_aliases(file_root, src)
         if not mcp_aliases:
             continue
-        rel = str(f.relative_to(root))
+        rel = f.relative_to(root).as_posix()
         for node in _walk(file_root):
             if node.type == "composite_literal" and _composite_type_name(node, src) in {
                 f"{alias}.Tool" for alias in mcp_aliases
@@ -1380,7 +1380,7 @@ def find_go_tools(root: Path) -> tuple[list[ToolFinding], list[str]]:
             forwarders |= _new_tool_forwarders(file_root, src, mcp_aliases)
     if forwarders:
         for f, file_root, src in parsed:
-            rel = str(f.relative_to(root))
+            rel = f.relative_to(root).as_posix()
             for node in _walk(file_root):
                 if node.type != "call_expression":
                     continue

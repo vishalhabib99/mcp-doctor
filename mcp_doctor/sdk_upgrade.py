@@ -340,7 +340,7 @@ def _pyproject_requirements(text: str, base_only: bool = False) -> list[str] | N
 def _mcp_requirement(manifest: Path) -> str | None:
     """The version specifier `manifest` gives `mcp` ("" for none), or None if it doesn't declare mcp."""
     try:
-        text = manifest.read_text(errors="ignore")
+        text = manifest.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return None
     if manifest.name == "requirements.txt":
@@ -378,7 +378,7 @@ def _tests_both_majors(manifest: Path) -> bool:
     if manifest.name != "pyproject.toml":
         return False
     try:
-        reqs = _pyproject_requirements(manifest.read_text(errors="ignore")) or []
+        reqs = _pyproject_requirements(manifest.read_text(encoding="utf-8", errors="ignore")) or []
     except OSError:
         return False
     specs = [(m.group(1) or "").strip() for m in map(_REQ_LINE.match, reqs) if m]
@@ -393,7 +393,7 @@ def _capping_package(manifest: Path) -> tuple[str, bool] | None:
     today, but one that backtracks can reach an older, uncapped release.
     """
     try:
-        text = manifest.read_text(errors="ignore")
+        text = manifest.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return None
     if manifest.name == "requirements.txt":
@@ -462,7 +462,7 @@ def _lock_note(manifest: Path) -> str:
     """Say so when a lockfile next to the manifest pins mcp 1.x: `uv sync` users are fine, pip/uvx are not."""
     for lock in (manifest.parent / "uv.lock", manifest.parent / "poetry.lock"):
         try:
-            text = lock.read_text(errors="ignore")
+            text = lock.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
         m = re.search(r'(?m)^name = "mcp"\nversion = "([^"]+)"', text)
@@ -511,7 +511,7 @@ def scan_sdk_v2_breakage(root: Path, trees: list[tuple[str, ast.Module]]) -> lis
             # in either order, but chainlit<2.4 allows mcp 2.x (mcp-for-beginners 09-CaseStudy).
             issues.append(RepoIssue(
                 "sdk_v2",
-                f"{rel}:{line} `{what}` was removed in mcp 2.x, and {manifest.relative_to(root)} asks for "
+                f"{rel}:{line} `{what}` was removed in mcp 2.x, and {manifest.relative_to(root).as_posix()} asks for "
                 f"'{req}'{bound}. The newest {held_by} requires mcp<2, so pip and uv install mcp 1.x today, "
                 f"but older {held_by} releases the manifest also allows don't, so a resolver can still pick mcp 2.x "
                 f"and the server would fail to start with an {crash}. Pin 'mcp<2' (or a {held_by} range that caps it), "
@@ -521,7 +521,7 @@ def scan_sdk_v2_breakage(root: Path, trees: list[tuple[str, ast.Module]]) -> lis
             continue
         issues.append(RepoIssue(
             "sdk_v2",
-            f"{rel}:{line} `{what}` was removed in mcp 2.x, and {manifest.relative_to(root)} asks for "
+            f"{rel}:{line} `{what}` was removed in mcp 2.x, and {manifest.relative_to(root).as_posix()} asks for "
             f"'{req}'{bound}, so a fresh install gets mcp 2.x and the server fails to start "
             f"with an {'AttributeError' if what.startswith('@') else 'ImportError'}. Pin 'mcp<2', or {fix}: {_MIGRATION_URL}",
             "error",

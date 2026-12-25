@@ -12,7 +12,7 @@ CLEAN_FILES = {
 
 def write(tmp_path: Path, name: str, content: str) -> Path:
     p = tmp_path / name
-    p.write_text(dedent(content))
+    p.write_text(dedent(content), encoding="utf-8")
     return p
 
 
@@ -1175,7 +1175,7 @@ def test_read_only_tool_posting_to_a_write_endpoint_still_flagged(tmp_path):
 def put(tmp_path: Path, name: str, content: str) -> Path:
     p = tmp_path / name
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(dedent(content))
+    p.write_text(dedent(content), encoding="utf-8")
     return p
 
 

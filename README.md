@@ -589,7 +589,7 @@ New contributors are welcome, including first-time ones. You don't need to know 
 
 - **Pick something:** [good first issues](https://github.com/vishalhabib99/mcp-doctor/labels/good%20first%20issue) are small, name the file to change, and say how to check it. [Help wanted](https://github.com/vishalhabib99/mcp-doctor/labels/help%20wanted) are larger.
 - **No code needed:** [report a wrong finding](https://github.com/vishalhabib99/mcp-doctor/issues/new?template=wrong-finding.yml), or a [server `checkup` got wrong](https://github.com/vishalhabib99/mcp-doctor/issues/new?template=bug.yml).
-- **Set up:** `pip install -e '.[dev]'`, then `pytest`. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest, including which file does what.
+- **Set up:** `pip install -e ".[dev]"`, then `pytest -n auto`. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest, including which file does what.
 
 ## License
 

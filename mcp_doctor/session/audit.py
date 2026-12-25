@@ -46,7 +46,7 @@ class AuditLog:
         if not self.path.exists():
             return GENESIS
         last = None
-        with self.path.open() as f:
+        with self.path.open(encoding="utf-8") as f:
             for line in f:
                 if line.strip():
                     last = line
@@ -70,7 +70,7 @@ class AuditLog:
         if self.log_arguments:
             record["arguments"] = arguments
         record["hash"] = _record_hash(record)
-        with self.path.open("a") as f:
+        with self.path.open("a", encoding="utf-8") as f:
             f.write(_canonical(record) + "\n")
         self._prev = record["hash"]
         return record
@@ -80,7 +80,7 @@ def verify_audit_log(path: str | Path) -> tuple[bool, str]:
     """(True, summary) if every record's hash and chain link check out, else (False, where it breaks)."""
     prev = GENESIS
     n = 0
-    with Path(path).open() as f:
+    with Path(path).open(encoding="utf-8") as f:
         for lineno, line in enumerate(f, 1):
             if not line.strip():
                 continue
@@ -103,7 +103,7 @@ def summarize_audit_log(path: str | Path) -> dict:
     by_tool: dict[str, Counter] = {}
     reasons: Counter = Counter()
     total = 0
-    with Path(path).open() as f:
+    with Path(path).open(encoding="utf-8") as f:
         for line in f:
             if not line.strip():
                 continue

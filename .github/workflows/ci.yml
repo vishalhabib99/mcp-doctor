@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e '.[dev]'
-      - run: pytest -q
+      - run: pytest -q -n auto
       - name: Dogfood on our own example servers
         run: |
           python -m mcp_doctor.cli examples/good_server --fail-under 90
@@ -28,8 +28,8 @@ jobs:
           python -m mcp_doctor.cli examples/good_server_rs --fail-under 90
           python -m mcp_doctor.cli examples/bad_server_rs --json
 
-  # checkup and slim start and stop processes, which works differently on Windows.
-  checkup-windows:
+  # Paths, encodings and processes all work differently on Windows.
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

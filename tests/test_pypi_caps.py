@@ -101,7 +101,7 @@ def test_offline_or_failing_lookup_keeps_the_finding(monkeypatch):
 def _write(tmp_path: Path, name: str, content: str) -> None:
     p = tmp_path / name
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(dedent(content))
+    p.write_text(dedent(content), encoding="utf-8")
 
 
 def test_sdk_v2_uses_the_lookup_when_online(tmp_path, online):

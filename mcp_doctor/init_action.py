@@ -111,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Kept the existing {rel_path.as_posix()} (use --force to overwrite)", file=sys.stderr)
             continue
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(text)
+        out.write_text(text, encoding="utf-8")
         written.append(rel_path.as_posix())
         print(f"Wrote {rel_path.as_posix()}")
     if not written:

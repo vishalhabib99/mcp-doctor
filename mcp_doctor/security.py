@@ -183,7 +183,7 @@ def scan_dangerous_exec(files: list[Path], root: Path | None = None) -> list[Rep
         if _is_auxiliary_file(f, root):
             continue
         try:
-            text = f.read_text(errors="ignore")
+            text = f.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
         rebound = _locally_rebound_names(text)
@@ -239,7 +239,7 @@ def scan_ssrf(files: list[Path], root: Path | None = None) -> list[RepoIssue]:
         if _is_auxiliary_file(f, root):
             continue
         try:
-            text = f.read_text(errors="ignore")
+            text = f.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
         for i, line in enumerate(text.splitlines(), start=1):
@@ -271,7 +271,7 @@ def scan_unsafe_deserialization(py_files: list[Path], root: Path | None = None) 
         if _is_auxiliary_file(f, root):
             continue
         try:
-            text = f.read_text(errors="ignore")
+            text = f.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
         for i, line in enumerate(text.splitlines(), start=1):
@@ -320,7 +320,7 @@ def scan_unpinned_dependencies(root: Path) -> list[RepoIssue]:
     req_file = root / "requirements.txt"
     if req_file.exists():
         try:
-            lines = req_file.read_text(errors="ignore").splitlines()
+            lines = req_file.read_text(encoding="utf-8", errors="ignore").splitlines()
         except OSError:
             lines = []
         for i, raw_line in enumerate(lines, start=1):
@@ -340,7 +340,7 @@ def scan_unpinned_dependencies(root: Path) -> list[RepoIssue]:
     pkg_file = root / "package.json"
     if pkg_file.exists():
         try:
-            pkg = json.loads(pkg_file.read_text(errors="ignore"))
+            pkg = json.loads(pkg_file.read_text(encoding="utf-8", errors="ignore"))
         except (OSError, json.JSONDecodeError):
             pkg = {}
         for section in ("dependencies", "devDependencies"):

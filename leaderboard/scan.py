@@ -109,7 +109,7 @@ def scan_one(entry: dict, tmp_root: Path, previous_by_repo: dict[str, dict]) -> 
 
     BADGES_DIR.mkdir(exist_ok=True)
     badge_svg = render_badge_svg("mcp-doctor", (f"{report['grade']} {report['percent']}%" if report.get("graded", True) else "not graded"), report["grade"])
-    (BADGES_DIR / badge_filename(owner, repo)).write_text(badge_svg)
+    (BADGES_DIR / badge_filename(owner, repo)).write_text(badge_svg, encoding="utf-8")
 
     previous = previous_by_repo.get(f"{owner}/{repo}")
     quality_change = compute_drift(report["percent"], previous, "quality_percent")
@@ -191,7 +191,7 @@ def opted_in_entries(seen: set[str]) -> list[dict]:
 
 
 def main() -> int:
-    entries = json.loads(REPOS_FILE.read_text())
+    entries = json.loads(REPOS_FILE.read_text(encoding="utf-8"))
     entries += opted_in_entries({f"{e['owner']}/{e['repo']}".lower() for e in entries})
     previous_by_repo = fetch_previous_scan()
     results = []
@@ -204,7 +204,7 @@ def main() -> int:
             if row is not None:
                 results.append(row)
 
-    DATA_FILE.write_text(json.dumps(results, indent=2) + "\n")
+    DATA_FILE.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {len(results)}/{len(entries)} repo(s) to {DATA_FILE}", file=sys.stderr)
 
     alarms = tool_count_alarms(results, previous_by_repo)
@@ -212,7 +212,7 @@ def main() -> int:
         print("Tool-count alarms:\n" + "\n".join(alarms), file=sys.stderr)
         alarms_file = os.environ.get("ALARMS_FILE")
         if alarms_file:
-            Path(alarms_file).write_text("\n".join(alarms) + "\n")
+            Path(alarms_file).write_text("\n".join(alarms) + "\n", encoding="utf-8")
     return 0 if results else 1
 
 
