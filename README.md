@@ -20,6 +20,8 @@ It tries each repair first, shows you the change, and asks before it edits anyth
 
 <p align="center"><img src="docs/checkup.svg" width="940" alt="mcp-doctor checkup --fix finds two MCP servers that crash on start, shows that each works with an older mcp package, asks, and repairs both"></p>
 
+**Did it get something working again? [Star this repo](https://github.com/vishalhabib99/mcp-doctor)** so the next person with the same crash can find it.
+
 *A real run on three published servers, lightly trimmed ([how it's built](docs/demo/make_checkup.py)). [What it does and doesn't touch](#checkup).*
 
 When a server fails to start, its tools can just be missing, and your agent may not tell you why. On December 23, 2026, [at least 7 of the 50 most-downloaded Python MCP servers](https://dev.to/vishalhabib99/three-mcp-server-bugs-that-break-your-agent-before-the-model-gets-a-say-58i4) failed on a fresh install. [See which ones fail now](https://vishalhabib99.github.io/mcp-doctor/fresh-installs/).

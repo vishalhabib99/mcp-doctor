@@ -16,7 +16,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from mcp_doctor import checkup, history
+from mcp_doctor import checkup, history, thanks
 
 MAX_STEPS = 3  # one repair can uncover the next, like a newer Python and then an older mcp
 
@@ -271,6 +271,8 @@ def run(results: list, sources: list, timeout: float, yes: bool, ask=input, say=
             say(f"  {line}")
         for path, backup in backups.values():
             say(f"  The old {path.name} is kept at {backup}")
+    if fixed:
+        thanks.ask_once(say)
     return [fixed.get(id(r), r) for r in results]
 
 
