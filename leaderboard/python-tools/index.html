@@ -88,6 +88,7 @@ ModuleNotFoundError: No module named 'distutils'</pre>
       <h2>How we tested</h2>
       <p>On December 24, 2026, on macOS 26.4 (Apple silicon) with uv 0.13.0 and Python 3.12 to 3.15. A fresh install means running the tool with <code>uvx</code>. Your system may behave differently, and a newer release of a tool may already fix its error.</p>
       <p><code>revive</code> found each fix. It only checks that <code>--help</code> runs, so other parts of a tool may still fail. Anything else we tried is listed with the tool.</p>
+      <p>We ran them again on Linux (x86_64, Python 3.15, uv 0.14.0) on December 25, 2026 UTC. All six commands work there too. Five of the tools crash there with the same error; pgcli doesn't, because that machine already has <code>libpq</code>. A <a href="https://github.com/vishalhabib99/mcp-doctor/actions/workflows/python-tools.yml">weekly check</a> repeats this.</p>
       <p>Is one of these out of date? <a href="https://github.com/vishalhabib99/mcp-doctor/issues/new?template=bug.yml">Tell us</a>.</p>
     </section>
   </main>
