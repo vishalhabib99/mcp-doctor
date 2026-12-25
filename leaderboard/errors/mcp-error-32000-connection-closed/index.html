@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MCP error -32000: Connection closed: how to find the real cause</title>
+  <meta name="description" content="MCP error -32000: Connection closed means the MCP server stopped or never started. How to see the server&#x27;s own error in one command, and the fix for the most common causes.">
+  <meta property="og:title" content="MCP error -32000: Connection closed: how to find the real cause">
+  <meta property="og:description" content="MCP error -32000: Connection closed means the MCP server stopped or never started. How to see the server&#x27;s own error in one command, and the fix for the most common causes.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vishalhabib99.github.io/mcp-doctor/errors/mcp-error-32000-connection-closed/">
+  <link rel="canonical" href="https://vishalhabib99.github.io/mcp-doctor/errors/mcp-error-32000-connection-closed/">
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-header">
+    <h1>MCP error -32000: Connection closed: how to find the real cause</h1>
+    <p class="tagline">The server stopped, or never started. The message can't tell you why, but the server usually can.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>See the server's own error</h2>
+      <p>This starts the MCP servers set up in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex, and shows why each broken one stopped. It never calls a tool. It needs <a href="https://docs.astral.sh/uv">uv</a>.</p>
+      <pre class="badge-snippet">uvx mcp-server-lint@latest checkup</pre>
+      <p>Add <code>--fix</code> and it tries the repairs it knows, then asks before it changes anything.</p>
+      <p><strong>Is the server set up in the project's own folder</strong>, in <code>.mcp.json</code>, <code>.cursor/mcp.json</code> or <code>.vscode/mcp.json</code>? Run it in that folder with <code>--project</code>. It's off by default, because a cloned project's config can run someone else's code.</p>
+      <p><strong>By hand:</strong> copy the server's <code>command</code> and <code>args</code> from your config and run them in a terminal, with the same <code>env</code> values. If it stops by itself, read the last lines. If it sits there waiting, it started fine; press Ctrl+C.</p>
+    </section>
+    <section id="causes">
+      <h2>If it closes at start-up</h2>
+      <p>The grey boxes show what <code>checkup</code> prints for each cause.</p>
+      <h3>A key or setting is missing</h3>
+      <pre class="badge-snippet">it needs a setting it didn&#x27;t get: Error: API_KEY environment variable is required</pre>
+      <p>Add it to that server's <code>env</code> in the config. A desktop app may not see the variables set in your terminal.</p>
+
+      <h3>The path is wrong, or the server wasn't built</h3>
+      <pre class="badge-snippet">Node can&#x27;t find `/path/to/build/index.js`</pre>
+      <p>Use the full path. For a server you cloned, run its build step first.</p>
+
+      <h3>Its dependencies aren't installed</h3>
+      <pre class="badge-snippet">the Python package `requests` is missing</pre>
+      <p>Install them for the same Python that <code>command</code> points to. If the missing name is <code>mcp.server.fastmcp</code>, <a href="../no-module-named-mcp-server-fastmcp/">that's a version problem with its own fix</a>.</p>
+
+      <h3>npx, uvx or another program can't be found</h3>
+      <pre class="badge-snippet">`npx` isn&#x27;t installed, or isn&#x27;t on PATH</pre>
+      <p>Install it, or put its full path in <code>command</code>. <a href="../#enoent">More about spawn npx ENOENT</a>.</p>
+
+      <h3>The package name has a typo</h3>
+      <pre class="badge-snippet">the npm package in the config doesn&#x27;t exist</pre>
+      <p>Copy the name from the server's README.</p>
+
+    </section>
+    <section id="later">
+      <h2>If it closes later, during a tool call</h2>
+      <p>The server started, then crashed. <code>checkup</code> doesn't call tools, so it can say OK here. Look in the app's MCP log for the last line before it stopped. Claude Code can save its log to a file. Start it like this, then repeat the call:</p>
+      <pre class="badge-snippet">claude --debug-file mcp.log</pre>
+      <p>Then report it to the server's maintainer with that line and the tool's name.</p>
+    </section>
+    <section id="number">
+      <h2>What the number means</h2>
+      <p><code>-32000</code> is the MCP TypeScript SDK's code for "connection closed". <code>-32001</code> is a timeout: the server is running but didn't answer in time. <a href="../#timed-out">What to do about -32001</a>.</p>
+    </section>
+    <section>
+      <h2>Still stuck?</h2>
+      <p><a href="../">See the other start-up errors</a>, or <a href="https://github.com/vishalhabib99/mcp-doctor/issues/new?template=bug.yml">send yours to mcp-doctor</a>, with keys and private paths removed.</p>
+    </section>
+  </main>
+
+  <footer class="page-footer">
+    <p><a href="../../">mcp-doctor</a> · <a href="../">Other MCP server errors</a> · <a href="../../python-tools/">Python tools that crash</a> · <a href="../../check/">Check a server's code</a> · <a href="https://github.com/vishalhabib99/mcp-doctor">GitHub</a></p>
+  </footer>
+</body>
+</html>
