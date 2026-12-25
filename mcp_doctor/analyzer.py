@@ -181,6 +181,14 @@ class RepoIssue:
     message: str
     severity: str
     category: str = "quality"  # "quality" | "security"
+    # Path from the scanned folder, and line. Empty for a finding about the
+    # whole repo, such as a missing LICENSE.
+    file: str = ""
+    line: int = 0
+
+
+def _rel(path: Path, root: Path | None) -> str:
+    return path.relative_to(root).as_posix() if root else path.name
 
 
 def _grade_for_percent(pct: float) -> str:
@@ -2807,6 +2815,7 @@ def _scan_secrets(py_files: list[Path], root: Path | None = None) -> list[RepoIs
                     f"{f.name}:{i} looks like a hardcoded credential.",
                     "error",
                     "security",
+                    file=_rel(f, root), line=i,
                 ))
     return issues
 

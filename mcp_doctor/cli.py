@@ -126,7 +126,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--version", action="version", version=f"mcp-doctor {_version()}")
     parser.add_argument("path", nargs="?", default=".", help="Path to the repo/server to audit (default: current directory)")
-    parser.add_argument("--json", action="store_true", help="Output machine-readable JSON instead of text")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="Output machine-readable JSON instead of text")
+    output.add_argument(
+        "--sarif",
+        action="store_true",
+        help="Output SARIF, which GitHub code scanning and many editors read. Findings with no "
+        "file to point at, such as a missing LICENSE, are left out",
+    )
     parser.add_argument("--no-color", action="store_true", help="Disable ANSI color in text output")
     parser.add_argument(
         "--fail-under",
@@ -262,6 +269,17 @@ def main(argv: list[str] | None = None) -> int:
     diff_kwargs = {"schema_changes": schema_changes} if args.diff_against else {}
     if args.json:
         print(render_json(report, **diff_kwargs))
+    elif args.sarif:
+        from .sarif import render_sarif, unplaced
+
+        print(render_sarif(report, root, _version()))
+        left_out = unplaced(report)
+        if left_out:
+            print(f"{left_out} finding(s) have no file to point at, so they aren't in the SARIF output. "
+                  "Run without --sarif to see them.", file=sys.stderr)
+        if schema_changes:
+            print(f"{len(schema_changes)} breaking schema change(s) aren't in the SARIF output. "
+                  "Run without --sarif to see them.", file=sys.stderr)
     else:
         print(render_text(
             report,

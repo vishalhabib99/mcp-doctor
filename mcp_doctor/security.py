@@ -21,7 +21,7 @@ import json
 import re
 from pathlib import Path
 
-from .analyzer import RepoIssue, ToolFinding, ToolIssue, _is_auxiliary_file
+from .analyzer import RepoIssue, ToolFinding, ToolIssue, _is_auxiliary_file, _rel
 
 # --- Prompt injection / tool poisoning ---------------------------------
 #
@@ -211,7 +211,7 @@ def scan_dangerous_exec(files: list[Path], root: Path | None = None) -> list[Rep
                 "os.system/child_process.exec) — if any part of the command or code string can "
                 "trace back to a tool argument, this is arbitrary code execution triggered by "
                 "model output.",
-                "error", "security",
+                "error", "security", file=_rel(f, root), line=i,
             ))
     return issues
 
@@ -250,7 +250,7 @@ def scan_ssrf(files: list[Path], root: Path | None = None) -> list[RepoIssue]:
                     "checking whether that value can originate from a tool argument (possible SSRF) "
                     "or is a fixed/validated config value (heuristic — flags variable URLs generally, "
                     "doesn't trace where the value actually comes from).",
-                    "warning", "security",
+                    "warning", "security", file=_rel(f, root), line=i,
                 ))
     return issues
 
@@ -290,14 +290,14 @@ def scan_unsafe_deserialization(py_files: list[Path], root: Path | None = None) 
                     "unsafe_deserialization",
                     f"{f.name}:{i} uses {found} to deserialize data — loading untrusted bytes "
                     "(including anything derived from a tool argument) can execute arbitrary code.",
-                    "error", "security",
+                    "error", "security", file=_rel(f, root), line=i,
                 ))
             elif _YAML_LOAD.search(line) and not _YAML_SAFE_LOADER.search(line):
                 issues.append(RepoIssue(
                     "unsafe_deserialization",
                     f"{f.name}:{i} calls yaml.load() without Loader=yaml.SafeLoader — the default "
                     "loader can construct arbitrary Python objects from the YAML content.",
-                    "error", "security",
+                    "error", "security", file=_rel(f, root), line=i,
                 ))
     return issues
 
@@ -323,6 +323,13 @@ _REQUIREMENTS_UNPINNED = re.compile(r"^([A-Za-z0-9_.\-]+)\s*(?:\[[^\]]*\])?\s*$"
 _NPM_WILDCARD_VERSION = re.compile(r"^\s*[*xX]\s*$|^\s*latest\s*$", re.IGNORECASE)
 
 
+def _npm_line(text: str, section: str, name: str) -> int:
+    """The line of a dependency in package.json, or 1 when it can't be found."""
+    start = re.search(rf'"{section}"\s*:', text)
+    entry = re.compile(rf'{re.escape(json.dumps(name))}\s*:').search(text, start.end()) if start else None
+    return text.count("\n", 0, entry.start()) + 1 if entry else 1
+
+
 def scan_unpinned_dependencies(root: Path) -> list[RepoIssue]:
     issues: list[RepoIssue] = []
 
@@ -343,15 +350,16 @@ def scan_unpinned_dependencies(root: Path) -> list[RepoIssue]:
                     f"requirements.txt:{i} '{match.group(1)}' has no version constraint at all — "
                     "resolves to whatever the registry serves at install time, not a specific, "
                     "reviewed release.",
-                    "warning", "security",
+                    "warning", "security", file="requirements.txt", line=i,
                 ))
 
     pkg_file = root / "package.json"
     if pkg_file.exists():
         try:
-            pkg = json.loads(pkg_file.read_text(encoding="utf-8", errors="ignore"))
+            pkg_text = pkg_file.read_text(encoding="utf-8", errors="ignore")
+            pkg = json.loads(pkg_text)
         except (OSError, json.JSONDecodeError):
-            pkg = {}
+            pkg_text, pkg = "", {}
         for section in ("dependencies", "devDependencies"):
             for name, version in (pkg.get(section) or {}).items():
                 if not isinstance(version, str):
@@ -361,7 +369,7 @@ def scan_unpinned_dependencies(root: Path) -> list[RepoIssue]:
                         "unpinned_dependency",
                         f"package.json: '{name}' is pinned to \"{version}\" — no version floor at "
                         "all, resolves to whatever the registry serves at install time.",
-                        "warning", "security",
+                        "warning", "security", file="package.json", line=_npm_line(pkg_text, section, name),
                     ))
 
     return issues

@@ -516,7 +516,7 @@ def scan_sdk_v2_breakage(root: Path, trees: list[tuple[str, ast.Module]]) -> lis
                 f"but older {held_by} releases the manifest also allows don't, so a resolver can still pick mcp 2.x "
                 f"and the server would fail to start with an {crash}. Pin 'mcp<2' (or a {held_by} range that caps it), "
                 f"or {fix}: {_MIGRATION_URL}",
-                "warning",
+                "warning", file=rel, line=line,
             ))
             continue
         issues.append(RepoIssue(
@@ -524,6 +524,6 @@ def scan_sdk_v2_breakage(root: Path, trees: list[tuple[str, ast.Module]]) -> lis
             f"{rel}:{line} `{what}` was removed in mcp 2.x, and {manifest.relative_to(root).as_posix()} asks for "
             f"'{req}'{bound}, so a fresh install gets mcp 2.x and the server fails to start "
             f"with an {'AttributeError' if what.startswith('@') else 'ImportError'}. Pin 'mcp<2', or {fix}: {_MIGRATION_URL}",
-            "error",
+            "error", file=rel, line=line,
         ))
     return issues

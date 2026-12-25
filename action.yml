@@ -50,6 +50,10 @@ inputs:
     description: "Fail the workflow on any of these, comma-separated: `breakages` (any finding that will break an agent: null defaults, stdout on stdio, mcp 2.x start-up), and with `run` or `url` a verdict of `BLOCK` or `FIX-FIRST` (or worse). Empty (the default) never fails on these."
     required: false
     default: ""
+  sarif-file:
+    description: "Also write the findings to this file as SARIF, for `github/codeql-action/upload-sarif` to show in code scanning. Empty (the default) writes nothing."
+    required: false
+    default: ""
   version:
     description: "Git ref of mcp-doctor to install (branch, tag, or commit). Empty (the default) installs the copy of mcp-doctor this action was checked out at, so pinning the action by commit also pins the analyser."
     required: false
@@ -111,7 +115,10 @@ runs:
         SCAN_PATH: ${{ inputs.path }}
         FAIL_UNDER: ${{ inputs.fail-under }}
         FAIL_ON: ${{ inputs.fail-on }}
+        SARIF_FILE: ${{ inputs.sarif-file }}
       run: |
+        # First, so the file is there to upload even when a gate below fails the job.
+        if [ -n "$SARIF_FILE" ]; then mcp-doctor "$SCAN_PATH" --sarif > "$SARIF_FILE"; fi
         set +e
         mcp-doctor "$SCAN_PATH" --no-color > mcp-doctor-report.txt
         text_status=$?

@@ -218,6 +218,7 @@ Security: 100%  Grade: A
 mcp-doctor .                      # audit the current directory
 mcp-doctor path/to/server         # audit a specific path
 mcp-doctor . --json               # machine-readable output
+mcp-doctor . --sarif              # for GitHub code scanning and editors that read SARIF
 mcp-doctor . --fail-under 80      # exit 1 if score drops below 80% — wire into CI
 mcp-doctor . --diff               # preview the safe fixes as a patch (pipe to `git apply`); changes nothing
 mcp-doctor . --fix                # apply safe, mechanical fixes in place, then re-report
@@ -310,6 +311,30 @@ jobs:
 ```
 
 GitHub only runs a `workflow_run` workflow from the default branch, so fork PRs get comments once it's merged. Without it, the report stays in the job summary.
+
+<a id="code-scanning"></a>
+
+**Findings in code scanning:** set `sarif-file:` and upload that file, and findings show up in the repo's Security tab and next to the code in a pull request. Code scanning is free for public repos; private ones need GitHub Code Security.
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write   # to upload the findings
+```
+
+```yaml
+      - uses: vishalhabib99/mcp-doctor@v1
+        with:
+          sarif-file: mcp-doctor.sarif
+      - uses: github/codeql-action/upload-sarif@v4
+        if: ${{ !cancelled() }}   # upload even when fail-under or fail-on fails the job
+        with:
+          sarif_file: mcp-doctor.sarif
+          category: mcp-doctor
+```
+
+Run it on pushes to your default branch too (`on: [push, pull_request]`), so GitHub can tell which findings a pull request adds. Findings with no file to point at, such as a missing LICENSE, stay in the normal report.
 
 The report also gets written to the job summary either way. `@v1` tracks the latest `v1.x` release; pin an exact tag or commit SHA instead if you need stricter reproducibility. Pinning the action pins the analyser too: it installs mcp-doctor from the action's own checkout, not from `main` (set `version:` to a branch, tag or commit to override). The scan never imports code from the repo it checks: every Python call runs with `-I`, so a `json.py` or `mcp_doctor/` in a PR can't shadow the installed modules, and the actions it uses are pinned by commit.
 
