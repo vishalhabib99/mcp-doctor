@@ -80,6 +80,7 @@ class Result:
     complete: bool = True  # False when the tool list was cut off at MAX_PAGES
     first_seen: bool | None = None  # True when no earlier checkup could be compared; None when history wasn't used
     repair: list[str] | None = None  # options that may fix it, to add in front of `args`
+    npx_copy: str | None = None  # the id of npx's saved copy, when a fresh one may fix it
 
 
 # --- finding the configs -----------------------------------------------------------
@@ -481,9 +482,10 @@ def clean(text: str, server: Server) -> str:
 class Failure(Exception):
     refused = False  # it answered, but turned the request down
 
-    def __init__(self, status: str, problem: str, fix: str = "", repair: list[str] | None = None):
+    def __init__(self, status: str, problem: str, fix: str = "", repair: list[str] | None = None,
+                 npx_copy: str | None = None):
         super().__init__(problem)
-        self.status, self.problem, self.fix, self.repair = status, problem, fix, repair
+        self.status, self.problem, self.fix, self.repair, self.npx_copy = status, problem, fix, repair, npx_copy
 
 
 def _child_env() -> dict[str, str]:
@@ -767,7 +769,19 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
     if m:
         return Failure(BROKEN, f"the Python package `{m[1]}` is missing",
                        "install the server's dependencies in the Python that `command` points to")
+    from mcp_doctor import npx_copy
+
+    copy = npx_copy.named_in(text)
+    again = "run checkup with --fix, which tries a fresh copy"
+    if re.search(r"was compiled against a different Node\.js version", text):
+        if copy:
+            return Failure(BROKEN, "npx's saved copy of it was built for another version of Node", again, npx_copy=copy)
+        return Failure(BROKEN, "part of it was built for another version of Node", "reinstall the server with the Node you use now")
     m = re.search(r"Cannot find (?:module|package) '([^']+)'", text)
+    if m and copy:
+        missing = re.split(r"[\\/]node_modules[\\/]", m[1])[-1]
+        return Failure(BROKEN, clean(f"Node can't find `{missing}`. npx's saved copy of the server may be damaged", server),
+                       again, npx_copy=copy)
     if m:
         return Failure(BROKEN, clean(f"Node can't find `{m[1]}`", server), "reinstall or rebuild the server, or fix the path")
     if re.search(r"npm (?:ERR!|error) (?:code )?E?404", text):
@@ -1120,7 +1134,7 @@ def _check(server: Server, timeout: float) -> Result:
         version = clean(version, server)[:60] if isinstance(version, str) else None
         return Result(server, WARN if problems else OK, problems, len(tools), tokens, seconds, tools, version, not cursor)
     except Failure as f:
-        return Result(server, f.status, [(clean(f.problem, server), f.fix)], repair=f.repair)
+        return Result(server, f.status, [(clean(f.problem, server), f.fix)], repair=f.repair, npx_copy=f.npx_copy)
     finally:
         if link is not None and (isinstance(link, HttpLink) or hasattr(link, "proc")):
             link.close()
@@ -1271,8 +1285,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="don't compare with the last checkup, and don't save this one. Saved by default: "
                         "server names, tool names and versions, in a file on this machine")
     parser.add_argument("--fix", action="store_true",
-                        help="repair what can be repaired by adding options to a server's `args`. Starts the server with "
-                        "the change first, and asks before it edits your config")
+                        help="repair what can be repaired, by adding options to a server's `args` or giving npx a fresh copy of it. "
+                        "Starts the server with the change first, and asks before it changes anything")
     parser.add_argument("--yes", action="store_true", help="with --fix, make the changes without asking")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument("--no-color", action="store_true", help="no color")
@@ -1378,6 +1392,6 @@ def main(argv: list[str] | None = None) -> int:
         except KeyboardInterrupt:
             note("\nStopped.")
             return 130
-    elif any(r.repair for r in results) and not args.json:
+    elif any(r.repair or r.npx_copy for r in results) and not args.json:
         print("To try the repairs for you: add --fix. It asks before it changes anything.")
     return 1 if any(r.status == BROKEN for r in results) else 0

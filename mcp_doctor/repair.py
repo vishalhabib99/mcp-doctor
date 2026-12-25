@@ -1,7 +1,7 @@
 """`checkup --fix`: try a repair on a copy, and change the config only if the server then starts.
 
-The only change it makes is to add options in front of a server's `args`. The rest of the
-file keeps its comments, order and spacing: the new text goes in at one spot, and the file is
+The only change it makes to a config is to add options in front of a server's `args`. (A damaged
+npx copy is set aside instead, see npx_copy.py.) The rest of the file keeps its comments, order and spacing: the new text goes in at one spot, and the file is
 written only if reading it back gives exactly the old settings plus those options.
 """
 
@@ -16,7 +16,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from mcp_doctor import checkup, history, thanks
+from mcp_doctor import checkup, history, npx_copy, thanks
 
 MAX_STEPS = 3  # one repair can uncover the next, like a newer Python and then an older mcp
 
@@ -212,14 +212,17 @@ def write(path: Path, before: bytes, after: bytes) -> Path:
 
 def run(results: list, sources: list, timeout: float, yes: bool, ask=input, say=print) -> list:
     """Offer the repairs that work, and make them if the user agrees. Returns the results as they are now."""
-    todo = [r for r in results if r.repair]
+    todo = [r for r in results if r.repair or r.npx_copy]
     if not todo:
         say("\nNothing here that --fix can repair." if any(r.status == checkup.BROKEN for r in results) else "\nNothing to repair.")
         return results
     say(f"\nTrying repairs for {checkup._count(len(todo), 'server')}. Your settings aren't changed yet.")
-    plan = []
+    plan, copies = [], {}
     for r in todo:
         name = checkup.clean(r.server.name, r.server)
+        if r.npx_copy:
+            _plan_copy(r, name, copies, timeout, say)
+            continue
         where = places(r.server, sources)
         if not where:
             say(f"  {name}: it comes from {' and '.join(r.server.apps)}, which --fix can't edit")
@@ -231,9 +234,14 @@ def run(results: list, sources: list, timeout: float, yes: bool, ask=input, say=
             continue
         say(f"  {name}: works with {' '.join(options)} ({checkup._count(after.tools, 'tool')})")
         plan.append((r, options, after, where))
-    if not plan:
+    if not plan and not copies:
         return results
-    say("\nTo add in front of `args`:")
+    if copies:
+        say("\nTo set aside, so npx downloads a fresh copy:")
+        for copy, users in copies.items():
+            say(f"  {', '.join(checkup.clean(r.server.name, r.server) for r, _ in users)}: {copy}")
+    if plan:
+        say("\nTo add in front of `args`:")
     for r, options, _, where in plan:
         name = checkup.clean(r.server.name, r.server)
         for place in where:
@@ -249,8 +257,16 @@ def run(results: list, sources: list, timeout: float, yes: bool, ask=input, say=
     if not yes:
         say("Nothing was changed.")
         return results
-    fixed, partly, backups = {}, [], {}
+    fixed, partly, backups, kept = {}, [], {}, []
     try:
+        for copy, users in copies.items():
+            try:
+                kept.append(npx_copy.set_aside(copy))
+            except OSError as e:
+                say(f"  {copy} is unchanged: {e.strerror or e}. Close the apps that use it and try again")
+                continue
+            for r, after in users:
+                fixed[id(r)] = dataclasses.replace(after, server=r.server)
         for r, options, after, where in plan:
             name, done = checkup.clean(r.server.name, r.server), []
             for place in where:
@@ -271,9 +287,27 @@ def run(results: list, sources: list, timeout: float, yes: bool, ask=input, say=
             say(f"  {line}")
         for path, backup in backups.values():
             say(f"  The old {path.name} is kept at {backup}")
+        for old in kept:
+            say(f"  The old copy is at {old}. You can delete it once the server works. The next start takes longer, while npx downloads")
     if fixed:
         thanks.ask_once(say)
     return [fixed.get(id(r), r) for r in results]
+
+
+def _plan_copy(r, name: str, copies: dict, timeout: float, say) -> None:
+    """Try the server from a fresh npx copy, and note the old one if that works."""
+    copy = npx_copy.folder(r.npx_copy, r.server)
+    if copy is None:
+        say(f"  {name}: npx's saved copy of it wasn't found, so it's left alone")
+        return
+    after = npx_copy.try_fresh(r.server, timeout)
+    if after.tools is not None:
+        say(f"  {name}: works from a fresh copy ({checkup._count(after.tools, 'tool')})")
+        copies.setdefault(copy, []).append((r, after))
+    elif after.npx_copy:
+        say(f"  {name}: a fresh copy has the same problem, so the package itself is broken. Tell its maintainer, or use an older version")
+    else:
+        say(f"  {name}: a fresh copy didn't get it working, so it's left alone. What's still wrong: {after.problems[0][0]}")
 
 
 def _out_of_reach(server, where: list[Place]) -> list[str]:
