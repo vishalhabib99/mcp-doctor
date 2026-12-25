@@ -1088,6 +1088,49 @@ def test_no_manifest_at_all_does_not_also_raise_unpinned_dependency(tmp_path):
     assert scan_unpinned_dependencies(tmp_path) == []
 
 
+def test_bare_pyproject_dependency_is_flagged_unpinned(tmp_path):
+    from mcp_doctor.security import scan_unpinned_dependencies
+
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "x"\ndependencies = ["requests", "requests[socks]"]\n'
+    )
+    issues = scan_unpinned_dependencies(tmp_path)
+    assert [i.check for i in issues] == ["unpinned_dependency", "unpinned_dependency"]
+    assert all(i.category == "security" for i in issues)
+    assert all(i.file == "pyproject.toml" for i in issues)
+    assert issues[0].line == 3
+    assert "requests" in issues[0].message
+
+
+def test_pinned_and_range_pyproject_dependencies_are_not_flagged(tmp_path):
+    # A floor or exact pin is standard practice; only a complete lack of a
+    # version constraint is what this check exists for.
+    from mcp_doctor.security import scan_unpinned_dependencies
+
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "x"\ndependencies = ["requests>=2", "flask==3.0.0", "mcp[cli]>=1.0"]\n'
+    )
+    assert scan_unpinned_dependencies(tmp_path) == []
+
+
+def test_pyproject_dependency_with_environment_marker_is_flagged(tmp_path):
+    from mcp_doctor.security import scan_unpinned_dependencies
+
+    (tmp_path / "pyproject.toml").write_text(
+        "[project]\nname = 'x'\ndependencies = [\"requests; python_version >= '3.8'\"]\n"
+    )
+    issues = scan_unpinned_dependencies(tmp_path)
+    assert len(issues) == 1
+    assert "requests" in issues[0].message
+
+
+def test_invalid_pyproject_toml_does_not_crash_unpinned_check(tmp_path):
+    from mcp_doctor.security import scan_unpinned_dependencies
+
+    (tmp_path / "pyproject.toml").write_text("[project\ndependencies = [")
+    assert scan_unpinned_dependencies(tmp_path) == []
+
+
 def test_unpinned_dependency_affects_security_score_via_analyze_repo(tmp_path):
     write(tmp_path, "server.py", """
         from mcp.server.fastmcp import FastMCP

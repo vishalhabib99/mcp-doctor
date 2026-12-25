@@ -320,13 +320,20 @@ def scan_unsafe_deserialization(py_files: list[Path], root: Path | None = None) 
 # judgment already applied to the annotation-mismatch check's `.save()`/
 # `.commit()` exclusion. Only a name with no version constraint whatsoever,
 # or an explicit `*`/`latest`/`x` wildcard, is flagged. Python
-# (`requirements.txt`) and npm (`package.json`) only for now — Go's
-# `go.mod` always pins an exact version by construction, a structurally
-# different (and already safe) convention, and `pyproject.toml`'s several
-# possible dependency-table shapes (PEP 621, Poetry, ...) are left for a
-# later pass rather than guessed at.
+# (`requirements.txt` and `pyproject.toml`'s `[project].dependencies`) and
+# npm (`package.json`) only for now — Go's `go.mod` always pins an exact
+# version by construction, a structurally different (and already safe)
+# convention, and pyproject.toml's other dependency-table shapes (Poetry,
+# optional extras, dependency groups) are left for a later pass rather
+# than guessed at.
 _REQUIREMENTS_UNPINNED = re.compile(r"^([A-Za-z0-9_.\-]+)\s*(?:\[[^\]]*\])?\s*$")
 _NPM_WILDCARD_VERSION = re.compile(r"^\s*[*xX]\s*$|^\s*latest\s*$", re.IGNORECASE)
+
+
+def _pyproject_line(text: str, requirement: str) -> int:
+    """The line of a dependency in pyproject.toml, or 1 when it can't be found."""
+    match = re.search(rf"""["']{re.escape(requirement)}["']""", text)
+    return text.count("\n", 0, match.start()) + 1 if match else 1
 
 
 def _npm_line(text: str, section: str, name: str) -> int:
@@ -358,6 +365,28 @@ def scan_unpinned_dependencies(root: Path) -> list[RepoIssue]:
                     "reviewed release.",
                     "warning", "security", file="requirements.txt", line=i,
                 ))
+
+    pyproject_file = root / "pyproject.toml"
+    if pyproject_file.exists():
+        try:
+            pyproject_text = pyproject_file.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            pyproject_text = ""
+        if pyproject_text:
+            from .sdk_upgrade import _pyproject_requirements
+
+            for requirement in _pyproject_requirements(pyproject_text, base_only=True) or []:
+                line = requirement.split(";", 1)[0].strip()
+                match = _REQUIREMENTS_UNPINNED.match(line)
+                if match:
+                    issues.append(RepoIssue(
+                        "unpinned_dependency",
+                        f"pyproject.toml: '{match.group(1)}' has no version constraint at all — "
+                        "resolves to whatever the registry serves at install time, not a specific, "
+                        "reviewed release.",
+                        "warning", "security", file="pyproject.toml",
+                        line=_pyproject_line(pyproject_text, requirement),
+                    ))
 
     pkg_file = root / "package.json"
     if pkg_file.exists():
