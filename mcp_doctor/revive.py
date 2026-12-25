@@ -63,7 +63,9 @@ def _env() -> dict[str, str]:
     env = checkup._child_env()
     for name in ("FORCE_COLOR", "CLICOLOR_FORCE", "PY_COLORS"):
         env.pop(name, None)
-    return {**env, "NO_COLOR": "1"}  # colored errors would hide the words looked for below
+    # Colored errors would hide the words looked for below. And writing to a file, Windows Python
+    # defaults to a character set that makes a tool crash on a check mark it could show on screen.
+    return {**env, "NO_COLOR": "1", "PYTHONIOENCODING": "utf-8"}
 
 
 def _program(name: str) -> str | None:
@@ -262,6 +264,8 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     if not _SPEC.fullmatch(args.tool):
         parser.error("give a plain PyPI name, like thefuck or black[jupyter]")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")  # an error message can hold characters this terminal can't show
     if not _program("uvx") or not _program("uv"):
         print("uv isn't installed. " + checkup._install_hint("uvx").capitalize(), file=sys.stderr)
         return 2

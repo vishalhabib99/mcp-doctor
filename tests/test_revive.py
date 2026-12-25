@@ -212,6 +212,11 @@ def test_a_tool_cannot_drive_the_terminal():
     assert "PWNED" not in text
 
 
+def test_a_tool_that_prints_a_check_mark_is_not_broken(monkeypatch):
+    monkeypatch.setenv("PYTHONIOENCODING", "ascii")
+    assert python(r"print('\u2713 ok')") == (0, "\u2713 ok\n")
+
+
 def test_color_is_off_for_what_it_reads(monkeypatch):
     monkeypatch.setenv("FORCE_COLOR", "1")
     assert python("import os; print(os.environ.get('FORCE_COLOR'), os.environ['NO_COLOR'])")[1].split() == ["None", "1"]
