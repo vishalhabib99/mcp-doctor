@@ -125,6 +125,35 @@ def test_the_trial_install_stays_out_of_the_users_tools(monkeypatch):
     assert len({os.path.dirname(e["UV_TOOL_DIR"]) for _, e in seen}) == 1 and not os.path.exists(seen[0][1]["UV_TOOL_DIR"])
 
 
+@pytest.mark.parametrize("error, minor", [
+    ("RuntimeError: There is no current event loop in thread 'MainThread'.", 13),
+    ("AttributeError: module 'ast' has no attribute 'Str'", 13),
+    ("AttributeError: module 'pkgutil' has no attribute 'find_loader'", 13),
+    ("AttributeError: module 'pkgutil' has no attribute 'ImpImporter'. Did you mean: 'zipimporter'?", 11),
+    ("AttributeError: module 'configparser' has no attribute 'SafeConfigParser'. Did you mean: 'RawConfigParser'?", 11),
+    ("AttributeError: 'ConfigParser' object has no attribute 'readfp'. Did you mean: 'read'?", 11),
+    ("AttributeError: module 'locale' has no attribute 'format'. Did you mean: '_format'?", 11),
+    ("AttributeError: module 'ssl' has no attribute 'wrap_socket'", 11),
+    ("AttributeError: module 'inspect' has no attribute 'getargspec'. Did you mean: 'getargs'?", 10),
+    ("ImportError: cannot import name 'getargspec' from 'inspect' (/x/inspect.py)", 10),
+    ("AttributeError: module 'asyncio' has no attribute 'coroutine'. Did you mean: 'coroutines'?", 10),
+    ("AttributeError: module 'collections' has no attribute 'Mapping'", 9),
+])
+def test_a_name_python_dropped_goes_to_the_last_python_that_had_it(error, minor):
+    found = revive.read_help(*crash(error))
+    assert revive.next_step(found, 15, []) == (minor, None)
+    assert revive.next_step(found, minor, []) is None  # that Python has it, so something else is wrong
+
+
+@pytest.mark.parametrize("error", [
+    "AttributeError: module 'mytool.ast' has no attribute 'Str'",
+    "AttributeError: module 'asyncio' has no attribute 'coroutines_v2'",
+    "RuntimeError: There is no current event loop in thread 'worker-1'.",
+])
+def test_an_error_that_only_looks_like_one_is_left_alone(error):
+    assert revive.next_step(revive.read_help(*crash(error)), 15, []) is None
+
+
 def test_a_tool_that_works_is_left_alone(world, capsys):
     calls = world(lambda minor, added: (0, "usage"))
     assert main(["revive", "t", "--yes"]) == 0 and len(calls) == 1

@@ -41,8 +41,24 @@ _PACKAGE = {
     "typing_extensions": "typing_extensions", "yaml": "pyyaml",
 }
 
-# Python 3.10 dropped the old names for what lives in collections.abc.
-_OLD_COLLECTIONS = re.compile(r"cannot import name '\w+' from 'collections'|module 'collections' has no attribute '[A-Z]")
+# Names that left a standard library module -> the last Python 3 minor that has them.
+_REMOVED_NAMES = {
+    ("collections", r"[A-Z]\w*"): 9,  # they live in collections.abc now
+    ("inspect", "getargspec|formatargspec"): 10,
+    ("asyncio", "coroutine"): 10,
+    ("configparser", "SafeConfigParser"): 11,
+    ("pkgutil", "ImpImporter|ImpLoader"): 11,
+    ("locale", "format"): 11,
+    ("ssl", "wrap_socket"): 11,
+    ("ast", "Str|Num|Bytes|NameConstant|Ellipsis"): 13,
+    ("pkgutil", "find_loader|get_loader"): 13,
+}
+_REMOVED_ERRORS = [
+    *((re.compile(rf"module '{module}' has no attribute '(?:{names})'|cannot import name '(?:{names})' from '{module}'"), last)
+      for (module, names), last in _REMOVED_NAMES.items()),
+    (re.compile(r"'\w*ConfigParser' object has no attribute 'readfp'"), 11),
+    (re.compile(r"There is no current event loop in thread 'MainThread'"), 13),  # it used to make one
+]
 _MISSING = re.compile(r"No module named '([\w.]+)'")
 _SPEC = re.compile(r"([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(\[[\w,.-]+\])?")
 
@@ -181,8 +197,9 @@ def next_step(found: Try, minor: int, added: list[str]) -> tuple[int, str | None
             return _REMOVED[top], None
         if top in _PACKAGE and _PACKAGE[top] not in added:
             return minor, _PACKAGE[top]
-    if _OLD_COLLECTIONS.search(found.text) and minor > 9:
-        return 9, None
+    for error, last in _REMOVED_ERRORS:
+        if minor > last and error.search(found.text):
+            return last, None
     if "on this Python" not in found.why:
         return None
     newer = [int(m) for m in re.findall(r"Python\s*>=\s*3\.(\d+)", found.text) if int(m) > minor]
