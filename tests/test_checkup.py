@@ -32,6 +32,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(folder / ".state"))
     monkeypatch.setenv("LOCALAPPDATA", str(folder / "Local"))
     monkeypatch.delenv("CODEX_HOME", raising=False)
+    monkeypatch.delenv("CLINE_MCP_SETTINGS_PATH", raising=False)
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.chdir(work)
     return folder
@@ -137,9 +138,29 @@ def test_configs_of_every_app_are_found_and_shared_servers_start_once(home, caps
             path.write_text(json.dumps({"mcpServers": {"shared": entry()}}))
     main(["checkup", "--list", "--json"])
     listed = {s["name"]: s["apps"] for s in json.loads(capsys.readouterr().out)}
-    assert listed["shared"] == ["Claude Code", "Claude Desktop", "Cursor", "VS Code", "Windsurf", "Gemini CLI"]
+    assert listed["shared"] == ["Claude Code", "Claude Desktop", "Cursor", "VS Code", "Windsurf", "Gemini CLI", "Cline"]
     if sys.version_info >= (3, 11):
         assert listed["codex-one"] == ["Codex"]
+
+
+def test_cline_remote_without_type_is_sse(tmp_path):
+    path = tmp_path / "cline_mcp_settings.json"
+    path.write_text(json.dumps({"mcpServers": {
+        "remote-default": {"url": "http://localhost:1/sse"},
+        "remote-http": {"url": "http://localhost:1/mcp", "type": "streamableHttp"},
+    }}))
+    found = {s.name: s for s in checkup.read_servers("Cline", path)}
+    assert found["remote-default"].sse is True
+    assert found["remote-http"].sse is False
+
+
+def test_cline_config_path_can_be_overridden(home, monkeypatch, capsys, tmp_path):
+    custom = tmp_path / "custom_cline.json"
+    custom.write_text(json.dumps({"mcpServers": {"cline-custom": entry()}}))
+    monkeypatch.setenv("CLINE_MCP_SETTINGS_PATH", str(custom))
+    main(["checkup", "--list", "--json"])
+    listed = {s["name"]: s["apps"] for s in json.loads(capsys.readouterr().out)}
+    assert listed["cline-custom"] == ["Cline"]
 
 
 def test_claude_code_servers_added_for_one_folder_are_found(home, capsys):
