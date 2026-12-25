@@ -793,11 +793,20 @@ def test_a_tool_list_cut_off_at_the_page_limit_is_not_remembered(home, capsys, m
     assert history.load()["Cursor: s"]["tools"] == ["a", "b"]
 
 
+def test_the_warning_gives_the_line_of_a_value_that_is_not_json(tmp_path):
+    path = tmp_path / ".mcp.json"
+    path.write_text('{"mcpServers": {},\n "a": "NaN",\n "b": Infinity}')
+    assert checkup._strict_app_rejects(path) == 3
+
+
 @pytest.mark.parametrize("name, text, warned", [
     (".mcp.json", '{"mcpServers": {"a": {"command": "x",}}}', "Claude Code"),
     (".mcp.json", '{\n  // mine\n  "mcpServers": {"a": {"command": "x"}}}', "Claude Code"),
     (".claude.json", '{"mcpServers": {"a": {"command": "x"},}}', "Claude Code"),
     ("claude_desktop_config.json", '{"mcpServers": {"a": {"command": "x",}}}', "Claude Desktop"),
+    ("claude_desktop_config.json", '{"mcpServers": {"a": {"command": "x"}}, "n": NaN}', "Claude Desktop"),
+    (".mcp.json", '{"mcpServers": {"a": {"command": "x"}}, "n": -Infinity}', "Claude Code"),
+    (".mcp.json", r'{"mcpServers": {"a": {"command": "x", "args": ["\" NaN", "Infinity"]}}}', None),  # only text
     ("claude_desktop_config.json", '{"mcpServers": {"a": {"command": "x"}}}', None),
     (".mcp.json", '{"mcpServers": {"a": {"command": "x"}}}', None),
     ("mcp.json", '{"mcpServers": {"a": {"command": "x",}}}', None),  # VS Code allows both
