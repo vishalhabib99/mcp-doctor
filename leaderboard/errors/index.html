@@ -35,6 +35,7 @@
       <li><a href="#python-version">No solution found: it needs a newer Python</a></li>
       <li><a href="#old-version">uvx runs an old version of the server</a></li>
       <li><a href="#uvx-from">An executable named X is not provided by package X</a></li>
+      <li><a href="#npx-copy">Cannot find package … imported from … _npx, or NODE_MODULE_VERSION</a></li>
       <li><a href="#npx">npm error could not determine executable to run</a></li>
       <li><a href="#docker">Cannot connect to the Docker daemon</a></li>
       <li><a href="#port">Address already in use</a></li>
@@ -132,6 +133,16 @@ the current Python version (3.11) does not satisfy Python&gt;=3.12</pre>
       <p><strong>Fix:</strong> Give both names:</p>
       <pre class="badge-snippet">&quot;command&quot;: &quot;uvx&quot;,
 &quot;args&quot;: [&quot;--from&quot;, &quot;PACKAGE&quot;, &quot;COMMAND&quot;]</pre>
+    </section>
+    <section id="npx-copy">
+      <h2>Cannot find package … imported from … _npx, or NODE_MODULE_VERSION</h2>
+      <pre class="badge-snippet">Error [ERR_MODULE_NOT_FOUND]: Cannot find package &#x27;ajv&#x27; imported from /Users/you/.npm/_npx/0cf317c41bb7e3f3/node_modules/…
+Error: The module &#x27;…/_npx/…/better_sqlite3.node&#x27; was compiled against a different Node.js version</pre>
+      <p><strong>Why:</strong> <code>npx</code> keeps a copy of each package it runs. This copy is missing a part, or it was made before you changed your version of Node. It crashes the same way every time.</p>
+      <p><strong>Fix:</strong> This tries a fresh copy first. If the server starts from it, it asks before it sets the old copy aside:</p>
+      <pre class="badge-snippet">uvx mcp-server-lint@latest checkup --fix</pre>
+      <p>By hand, delete the folder after <code>_npx</code> that the error names, and only that one. <code>npx</code> downloads it again on the next start.</p>
+      <p>If a fresh copy fails the same way, the package itself was published with a part missing. Tell the maintainer, and use an older version until it's fixed.</p>
     </section>
     <section id="npx">
       <h2>npm error could not determine executable to run</h2>
