@@ -459,6 +459,78 @@ def test_yaml_load_with_safe_loader_is_not_flagged(tmp_path):
     assert "unsafe_deserialization" not in checks
 
 
+def test_yaml_load_with_positional_safe_loader_is_not_flagged(tmp_path):
+    write(tmp_path, "server.py", """
+        import yaml
+        from mcp.server.fastmcp import FastMCP
+        mcp = FastMCP("x")
+
+        @mcp.tool()
+        def load_config(data: str) -> str:
+            \"\"\"Args:
+                data: yaml text.
+            \"\"\"
+            try:
+                obj = yaml.load(data, yaml.SafeLoader)
+                return str(obj)
+            except ValueError as e:
+                return ""
+        """)
+    make_clean_repo(tmp_path)
+
+    report = analyze_repo(tmp_path)
+    checks = {i.check for i in report.repo_issues}
+    assert "unsafe_deserialization" not in checks
+
+
+def test_yaml_load_with_csafe_loader_is_not_flagged(tmp_path):
+    write(tmp_path, "server.py", """
+        import yaml
+        from mcp.server.fastmcp import FastMCP
+        mcp = FastMCP("x")
+
+        @mcp.tool()
+        def load_config(data: str) -> str:
+            \"\"\"Args:
+                data: yaml text.
+            \"\"\"
+            try:
+                obj = yaml.load(data, Loader=yaml.CSafeLoader)
+                return str(obj)
+            except ValueError as e:
+                return ""
+        """)
+    make_clean_repo(tmp_path)
+
+    report = analyze_repo(tmp_path)
+    checks = {i.check for i in report.repo_issues}
+    assert "unsafe_deserialization" not in checks
+
+
+def test_yaml_load_with_unsafe_named_loader_is_still_flagged(tmp_path):
+    write(tmp_path, "server.py", """
+        import yaml
+        from mcp.server.fastmcp import FastMCP
+        mcp = FastMCP("x")
+
+        @mcp.tool()
+        def load_config(data: str) -> str:
+            \"\"\"Args:
+                data: yaml text.
+            \"\"\"
+            try:
+                obj = yaml.load(data, Loader=yaml.Loader)
+                return str(obj)
+            except ValueError as e:
+                return ""
+        """)
+    make_clean_repo(tmp_path)
+
+    report = analyze_repo(tmp_path)
+    checks = {i.check for i in report.repo_issues}
+    assert "unsafe_deserialization" in checks
+
+
 def test_yaml_safe_load_is_not_flagged(tmp_path):
     write(tmp_path, "server.py", """
         import yaml
