@@ -376,7 +376,8 @@ def spans_of(path):
         for rs in json.loads(line)["resourceSpans"]:
             for ss in rs["scopeSpans"]:
                 out += ss["spans"]
-    return out
+    # Two calls can be written in either order, so go by when they started.
+    return sorted(out, key=lambda span: int(span["startTimeUnixNano"]))
 
 
 def attr(span, key):
