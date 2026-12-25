@@ -919,3 +919,75 @@ def test_a_python_the_user_picked_is_not_replaced():
 def test_a_module_that_is_just_missing_still_says_so():
     failure = checkup.explain_stderr("No module named 'numpy'", checkup.Server("s", ["a"], command="uvx", args=["s"]), "it exits")
     assert "`numpy` is missing" in failure.problem and failure.repair is None
+
+
+# --- causes that used to be unclear or wrong ---
+
+BROKEN_SERVER = """
+import json, os, sys
+mode = sys.argv[1]
+if mode == "env":
+    os.environ["ACME_TOKEN"]
+if mode == "keyerror":
+    {}["ACME_TOKEN"]
+if mode == "stdout-error":
+    print("Error: ACME_TOKEN is required")
+    sys.exit(1)
+if mode == "no-newline":
+    sys.stdout.write("loading")
+for line in sys.stdin:
+    asked = json.loads(line)
+    if "id" not in asked:
+        continue
+    if asked["method"] == "tools/list" and mode == "dies":
+        sys.exit(3)
+    reply = {"result": {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "x", "version": "1"}}}
+    if asked["method"] == "tools/list":
+        reply = {"error": {"code": -32603, "message": "registry failed"}}
+    print(json.dumps({"jsonrpc": "2.0", "id": asked["id"], **reply}), flush=True)
+"""
+
+
+@pytest.mark.parametrize("mode, problem, fix", [
+    ("env", "needs a setting it didn't get: ACME_TOKEN", "set ACME_TOKEN"),
+    ("keyerror", "KeyError: 'ACME_TOKEN'", ""),  # not a setting: an ordinary dict
+    ("stdout-error", "needs a setting", "set ACME_TOKEN"),
+    ("no-newline", "'loading') on the same line as its answer", "stderr"),
+    ("dies", "exits when asked for its tools", "by hand"),
+    ("lists-error", "registry failed", "tell the maintainer"),
+])
+def test_a_server_that_breaks_at_or_after_start_says_why(capsys, tmp_path, mode, problem, fix):
+    script = tmp_path / "server.py"
+    script.write_text(BROKEN_SERVER)
+    _, got, _ = run(capsys, {"s": {"command": sys.executable, "args": [str(script), mode]}}, tmp_path)
+    assert got["s"]["status"] == "broken"
+    assert problem in got["s"]["problems"][0]["problem"]
+    assert fix in got["s"]["problems"][0]["fix"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows doesn't use the #! line")
+@pytest.mark.parametrize("first_line, runnable, problem, fix", [
+    ("#!/bin/sh\n", False, "isn't allowed to run", "chmod +x"),
+    ("#!/no/such/python3\n", True, "needs `/no/such/python3`", "first line"),
+    ("#!/usr/bin/env no-such-node\n", True, "needs `no-such-node`", "install no-such-node"),
+    ("#!/usr/bin/env python3\r\n", True, "Windows line endings", "LF"),
+    ("#!/bin/sh\r\n", True, "Windows line endings", "LF"),
+])
+def test_a_script_that_cannot_run_says_what_it_needs(capsys, tmp_path, first_line, runnable, problem, fix):
+    script = tmp_path / "server"
+    script.write_bytes(first_line.encode() + b"exit 0\n")
+    script.chmod(0o755 if runnable else 0o644)
+    _, got, _ = run(capsys, {"s": {"command": str(script)}}, tmp_path)
+    assert problem in got["s"]["problems"][0]["problem"]
+    assert fix in got["s"]["problems"][0]["fix"]
+
+
+@pytest.mark.parametrize("line, needs", [
+    ("env: node: No such file or directory", "nodejs.org"),
+    ("/usr/bin/env: \u2018node\u2019: No such file or directory", "nodejs.org"),
+    ("env: python: No such file or directory", "`python3` as `command`"),
+    ("env: 'python3\\r': No such file or directory", "LF"),
+    ("env: python3\\r: No such file or directory", "LF"),
+])
+def test_env_messages_from_macos_and_linux(line, needs):
+    assert needs in checkup.explain_stderr(line, checkup.Server("s", [], command="npx"), "it exits before answering").fix

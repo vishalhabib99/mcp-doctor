@@ -19,6 +19,7 @@ import json
 import os
 import queue
 import re
+import shlex
 import shutil
 import signal
 import socket
@@ -565,6 +566,10 @@ class StdioLink:
         if program is None and os.sep in server.command and server.cwd:
             program = shutil.which(os.path.join(server.cwd, server.command))
         if program is None:
+            path = os.path.join(server.cwd or "", server.command)
+            if os.path.dirname(server.command) and os.path.isfile(path):
+                raise Failure(BROKEN, f"`{server.command}` is there, but isn't allowed to run",
+                              f"run `chmod +x {shlex.quote(path)}`")
             raise Failure(BROKEN, f"`{server.command}` isn't installed, or isn't on PATH", _install_hint(server.command))
         try:
             self.proc = subprocess.Popen(
@@ -572,6 +577,10 @@ class StdioLink:
                 env=env, cwd=server.cwd, start_new_session=os.name != "nt",
             )
         except (OSError, ValueError) as e:
+            if isinstance(e, FileNotFoundError):
+                needs = _first_line_program(program)
+                if needs:
+                    raise _needs_program(needs, server) from None
             reason = getattr(e, "strerror", None) or str(e)
             raise Failure(BROKEN, f"`{server.command}` can't be started: {reason}", "check `command` in the config") from None
         with _live_lock:
@@ -612,11 +621,18 @@ class StdioLink:
                 raise self._explain(f"no answer to `{message['method']}` in time", timed_out=True) from None
             if line is None:
                 self._err_thread.join(1)
-                raise self._explain("it exits before answering")
+                raise self._explain("it starts, then exits when asked for its tools" if message["method"] == "tools/list"
+                                    else "it exits before answering")
             if not line.strip():
                 continue
             reply = _as_message(line)
             if reply is None:
+                at = line.find('{"')
+                glued = _as_message(line[at:]) if at > 0 else None
+                if glued and glued.get("id") == message["id"]:
+                    text = clean(line[:at], self.server)[:60]
+                    raise Failure(BROKEN, f"it prints plain text ({text!r}) on the same line as its answer, so apps can't read the answer",
+                                  "tell the maintainer to log to stderr")
                 self.noise.append(line.strip())
             elif "method" in reply:
                 if "id" in reply:  # the server is asking us something; don't leave it waiting
@@ -627,7 +643,8 @@ class StdioLink:
                 return reply
 
     def _explain(self, what: str, timed_out: bool = False) -> Failure:
-        return explain_stderr("\n".join(self.stderr), self.server, what, timed_out)
+        said = self.stderr if any(line.strip() for line in self.stderr) else self.noise  # some print errors to stdout
+        return explain_stderr("\n".join(said), self.server, what, timed_out)
 
     def close(self):
         _stop(self.proc)
@@ -639,6 +656,30 @@ def _as_message(line: str) -> dict | None:
     except ValueError:
         return None
     return data if isinstance(data, dict) and data.get("jsonrpc") == "2.0" else None
+
+
+def _first_line_program(script: str) -> str | None:
+    """The program a script's `#!` line asks for, with its line ending when that's a Windows one."""
+    try:
+        with open(script, "rb") as f:
+            line = f.readline(300).decode("utf-8", "replace").rstrip("\n")
+    except OSError:
+        return None
+    m = re.match(r"#!\s*([^\s]+)", line)
+    return m[1] + ("\r" if line.endswith("\r") else "") if m else None
+
+
+def _needs_program(program: str, server: Server) -> Failure:
+    if program.endswith("\r"):
+        return Failure(BROKEN, "its start script has Windows line endings, so this system can't run it",
+                       "save the script with LF line endings, or tell the maintainer")
+    if os.path.dirname(program):
+        fix = "install it, or fix the first line of the server's script"
+    elif program == "python":
+        fix = "install Python, or start the script with `python3` as `command`"
+    else:
+        fix = _install_hint(program).split(", or put")[0]
+    return Failure(BROKEN, clean(f"it needs `{program}`, which isn't installed or isn't on PATH", server), fix)
 
 
 def _install_hint(command: str) -> str:
@@ -806,6 +847,12 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
         return Failure(BROKEN, "the npm package in the config doesn't exist", "check the package name for a typo or a rename")
     if re.search(r"Cannot connect to the Docker daemon|docker daemon is not running", text):
         return Failure(BROKEN, "Docker isn't running", "start Docker")
+    m = re.search(r"^(?:/usr/bin/)?env: ['\u2018]?([^\s:'\u2019\\]+)(\\r|\r)?['\u2019]?: No such file or directory", text, re.M)
+    if m:
+        return _needs_program(m[1] + ("\r" if m[2] else ""), server)
+    m = re.search(r"^KeyError: '([A-Za-z_]\w*)'\s*\Z", text, re.M)
+    if m and re.search(r"environ|<frozen os>|[\\/]os\.py", text):
+        return Failure(BROKEN, f"it needs a setting it didn't get: {m[1]}", f"set {m[1]} in this server's `env` in the config")
     lines = [line.strip() for line in text.splitlines() if line.strip() and not re.match(
         r"\s*(npm (warn|notice)|npm error (A complete log|code )|(Installed|Downloaded|Downloading|Resolved|Prepared|Building|Built) )", line, re.I)]
     # The most telling line is usually the last one that names an error.
@@ -1193,7 +1240,8 @@ def _result(reply: dict, method: str, server: Server) -> dict:
         return reply["result"]
     error = reply.get("error")
     text = error.get("message") if isinstance(error, dict) else "no result"
-    failure = Failure(BROKEN, f"it answers `{method}` with an error: {clean(str(text), server)[:200]}", "")
+    failure = Failure(BROKEN, f"it answers `{method}` with an error: {clean(str(text), server)[:200]}",
+                      "tell the maintainer" if method == "tools/list" else "")
     failure.refused = True
     raise failure
 
