@@ -18,7 +18,7 @@ import sys
 import tempfile
 from dataclasses import dataclass
 
-from mcp_doctor import checkup
+from mcp_doctor import checkup, thanks
 
 NEWEST, OLDEST = 15, 9  # Python 3 minors: where to start when uv doesn't say, and where to stop
 UNSUPPORTED = 10  # this Python 3 minor and older no longer get security fixes (3.10 ended in October 2026)
@@ -346,8 +346,12 @@ def main(argv: list[str]) -> int:
             if not sys.stdin.isatty():
                 return 0
             if input(f"Install it now, so `{result.command}` works? [y/N] ").strip().lower() not in ("y", "yes"):
+                thanks.ask_once()
                 return 0
-        return subprocess.run([_program("uv"), *install[1:]], env=checkup._child_env()).returncode
+        code = subprocess.run([_program("uv"), *install[1:]], env=checkup._child_env()).returncode
+        if code == 0:
+            thanks.ask_once()
+        return code
     except EOFError:
         print()
         return 0
