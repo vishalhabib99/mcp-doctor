@@ -66,4 +66,6 @@ A false alarm, or a problem mcp-doctor missed, is one of the most useful reports
 
 Found a security problem in mcp-doctor itself? Please [report it privately](SECURITY.md).
 
+If mcp-doctor helped you, a star helps other people find it. You don't need to star it to contribute.
+
 Contributions are released under the project's [MIT license](LICENSE). Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
