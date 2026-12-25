@@ -84,6 +84,10 @@ def main(argv: list[str] | None = None) -> int:
         from .checkup import main as checkup_main
 
         return checkup_main(argv[1:])
+    if argv[:1] == ["revive"]:
+        from .revive import main as revive_main
+
+        return revive_main(argv[1:])
     if argv[:1] == ["slim"]:
         from .slim import main as slim_main
 
