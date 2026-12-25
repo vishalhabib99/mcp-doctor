@@ -49,7 +49,7 @@ An agent is only as reliable as the tools it calls, and most MCP servers ship un
 
 **In use:** [jupyter-mcp-server](https://github.com/datalayer/jupyter-mcp-server/pull/488) (1.3K★) runs the Action on every PR, added after its maintainer asked for it. Fixes from mcp-doctor's findings have been merged upstream in [telegram-mcp](https://github.com/chigwell/telegram-mcp/pull/266) (111 tools in one PR), [davinci-resolve-mcp](https://github.com/samuelgursky/davinci-resolve-mcp/pull/274) (shipped as its own release) and [ha-mcp](https://github.com/homeassistant-ai/ha-mcp/pull/2327) (8.4K★), and at AI/Tech companies Microsoft ([AutoGenesis](https://github.com/microsoft/AutoGenesis/pull/33), [mcp-for-beginners](https://github.com/microsoft/mcp-for-beginners/pull/1213)), Google ([mcp-security](https://github.com/google/mcp-security/pull/323)), Amazon (AWS) ([sample-aws-genai-ops-demos](https://github.com/aws-samples/sample-aws-genai-ops-demos/pull/259)), NVIDIA ([aistore](https://github.com/NVIDIA/aistore/pull/395)), Intel ([dokimi](https://github.com/intel/dokimi/pull/243)), IBM ([Qiskit/mcp-servers](https://github.com/Qiskit/mcp-servers/pull/225)), Cisco ([mcp-scanner](https://github.com/cisco-ai-defense/mcp-scanner/pull/291)), Juniper (HPE) ([junos-mcp-server](https://github.com/Juniper/junos-mcp-server/pull/35)), Elastic ([relevance-studio](https://github.com/elastic/relevance-studio/pull/47)), UiPath ([uipath-dev-python](https://github.com/UiPath/uipath-dev-python/pull/144)) and AMD Research ([intellikit](https://github.com/AMDResearch/intellikit/pull/202)); [157 merged PRs · 155 fixes in 141 outside repos](https://github.com/vishalhabib99#-proof-from-outside).
 
-**Contents:** [Try it](#try-it-in-30-seconds) · [Checkup](#checkup) · [Slim](#slim) · [Why trust it](#why-trust-the-grade) · [Scan and fix](#lint-and-fix) · [GitHub Action](#github-action) · [pre-commit](#pre-commit-hook) · [Fuzz and verdict](#fuzz-and-verdict--launch-the-server-and-check-it) · [Guard](#guard--catch-tool-calls-that-report-success-but-didnt-work) · [Plugin](#plugin-for-claude-code-codex-and-cursor) · [What it checks](#what-it-checks) · [Security checks](#security-checks) · [Install](#install) · [Limitations](#known-limitations) · [Roadmap](#roadmap)
+**Contents:** [Try it](#try-it-in-30-seconds) · [Checkup](#checkup) · [Slim](#slim) · [Why trust it](#why-trust-the-grade) · [Scan and fix](#lint-and-fix) · [GitHub Action](#github-action) · [pre-commit](#pre-commit-hook) · [Fuzz and verdict](#fuzz-and-verdict--launch-the-server-and-check-it) · [Guard](#guard--catch-tool-calls-that-report-success-but-didnt-work) · [Plugin](#plugin-for-claude-code-codex-and-cursor) · [What it checks](#what-it-checks) · [Security checks](#security-checks) · [Install](#install) · [Limitations](#known-limitations) · [Roadmap](#roadmap) · [Contributing](#contributing)
 
 ## Try it in 30 seconds
 
@@ -585,7 +585,11 @@ Every check was tuned on real servers, not only the fixtures in `examples/`: too
 
 ## Contributing
 
-Issues and PRs welcome. The test suite (`pytest`) covers the analyzer directly and the CLI end-to-end against the fixtures in `examples/` — add a fixture case for anything you fix.
+New contributors are welcome, including first-time ones. You don't need to know MCP to start.
+
+- **Pick something:** [good first issues](https://github.com/vishalhabib99/mcp-doctor/labels/good%20first%20issue) are small, name the file to change, and say how to check it. [Help wanted](https://github.com/vishalhabib99/mcp-doctor/labels/help%20wanted) are larger.
+- **No code needed:** [report a wrong finding](https://github.com/vishalhabib99/mcp-doctor/issues/new?template=wrong-finding.yml), or a [server `checkup` got wrong](https://github.com/vishalhabib99/mcp-doctor/issues/new?template=bug.yml).
+- **Set up:** `pip install -e '.[dev]'`, then `pytest`. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest, including which file does what.
 
 ## License
 

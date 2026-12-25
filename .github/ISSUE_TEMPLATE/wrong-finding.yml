@@ -1,0 +1,33 @@
+name: Wrong or missed finding
+description: mcp-doctor flagged code that's fine, or missed a real problem or a tool.
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Which one?
+      options:
+        - It flagged code that's fine
+        - It missed a real problem
+        - It didn't find a tool
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: The server code
+      description: The few lines that show it, or a link to them in a public repo.
+    validations:
+      required: true
+  - type: textarea
+    id: said
+    attributes:
+      label: What mcp-doctor said
+      description: Paste the finding. If it missed something, say what it should have found.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: mcp-doctor version
+      description: "`mcp-doctor --version`"
