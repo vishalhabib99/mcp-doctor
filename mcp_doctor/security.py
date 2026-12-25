@@ -258,8 +258,12 @@ def scan_ssrf(files: list[Path], root: Path | None = None) -> list[RepoIssue]:
 # --- Unsafe deserialization (Python) -------------------------------------
 
 _UNSAFE_DESERIALIZATION_PATTERNS = [
-    re.compile(r"\bpickle\.loads?\s*\("),
-    re.compile(r"\bmarshal\.loads?\s*\("),
+    re.compile(r"\b(pickle\.loads?)\s*\("),
+    re.compile(r"\b(marshal\.loads?)\s*\("),
+    re.compile(r"\b(yaml\.unsafe_load)\s*\("),
+    re.compile(r"\b(dill\.loads?)\s*\("),
+    re.compile(r"\b(joblib\.load)\s*\("),
+    re.compile(r"\b(pickle\.Unpickler)\s*\("),
 ]
 _YAML_LOAD = re.compile(r"\byaml\.load\s*\(")
 _YAML_SAFE_LOADER = re.compile(r"Loader\s*=\s*yaml\.SafeLoader")
@@ -275,12 +279,17 @@ def scan_unsafe_deserialization(py_files: list[Path], root: Path | None = None) 
         except OSError:
             continue
         for i, line in enumerate(text.splitlines(), start=1):
-            if any(p.search(line) for p in _UNSAFE_DESERIALIZATION_PATTERNS):
+            found = None
+            for pattern in _UNSAFE_DESERIALIZATION_PATTERNS:
+                match = pattern.search(line)
+                if match:
+                    found = match.group(1)
+                    break
+            if found:
                 issues.append(RepoIssue(
                     "unsafe_deserialization",
-                    f"{f.name}:{i} uses pickle/marshal to deserialize data — unpickling untrusted "
-                    "bytes (including anything derived from a tool argument) can execute arbitrary "
-                    "code.",
+                    f"{f.name}:{i} uses {found} to deserialize data — loading untrusted bytes "
+                    "(including anything derived from a tool argument) can execute arbitrary code.",
                     "error", "security",
                 ))
             elif _YAML_LOAD.search(line) and not _YAML_SAFE_LOADER.search(line):
