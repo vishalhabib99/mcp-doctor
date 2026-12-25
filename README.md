@@ -1,5 +1,15 @@
 # mcp-doctor
 
+**Get broken tools running again.** Some popular Python command-line tools crash on a fresh install. `revive` finds a setup that works and gives you the command:
+
+```bash
+uvx mcp-server-lint@latest revive thefuck
+```
+
+<p align="center"><img src="docs/revive.svg" width="940" alt="mcp-doctor revive runs thefuck, which crashes because distutils is missing, then finds that it starts on Python 3.11 and prints the uv tool install command"></p>
+
+[How it works, and what it won't do](#revive). It needs [uv](https://docs.astral.sh/uv).
+
 **Find the broken MCP servers in your AI apps, and repair them.** One command checks the servers in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex:
 
 ```bash
@@ -49,7 +59,7 @@ An agent is only as reliable as the tools it calls, and most MCP servers ship un
 
 **In use:** [jupyter-mcp-server](https://github.com/datalayer/jupyter-mcp-server/pull/488) (1.3K★) runs the Action on every PR, added after its maintainer asked for it. Fixes from mcp-doctor's findings have been merged upstream in [telegram-mcp](https://github.com/chigwell/telegram-mcp/pull/266) (111 tools in one PR), [davinci-resolve-mcp](https://github.com/samuelgursky/davinci-resolve-mcp/pull/274) (shipped as its own release) and [ha-mcp](https://github.com/homeassistant-ai/ha-mcp/pull/2327) (8.4K★), and at AI/Tech companies Microsoft ([AutoGenesis](https://github.com/microsoft/AutoGenesis/pull/33), [mcp-for-beginners](https://github.com/microsoft/mcp-for-beginners/pull/1213)), Google ([mcp-security](https://github.com/google/mcp-security/pull/323)), Amazon (AWS) ([sample-aws-genai-ops-demos](https://github.com/aws-samples/sample-aws-genai-ops-demos/pull/259)), NVIDIA ([aistore](https://github.com/NVIDIA/aistore/pull/395)), Intel ([dokimi](https://github.com/intel/dokimi/pull/243)), IBM ([Qiskit/mcp-servers](https://github.com/Qiskit/mcp-servers/pull/225)), Cisco ([mcp-scanner](https://github.com/cisco-ai-defense/mcp-scanner/pull/291)), Juniper (HPE) ([junos-mcp-server](https://github.com/Juniper/junos-mcp-server/pull/35)), Elastic ([relevance-studio](https://github.com/elastic/relevance-studio/pull/47)), UiPath ([uipath-dev-python](https://github.com/UiPath/uipath-dev-python/pull/144)) and AMD Research ([intellikit](https://github.com/AMDResearch/intellikit/pull/202)); [157 merged PRs · 155 fixes in 141 outside repos](https://github.com/vishalhabib99#-proof-from-outside).
 
-**Contents:** [Try it](#try-it-in-30-seconds) · [Checkup](#checkup) · [Slim](#slim) · [Why trust it](#why-trust-the-grade) · [Scan and fix](#lint-and-fix) · [GitHub Action](#github-action) · [pre-commit](#pre-commit-hook) · [Fuzz and verdict](#fuzz-and-verdict--launch-the-server-and-check-it) · [Guard](#guard--catch-tool-calls-that-report-success-but-didnt-work) · [Plugin](#plugin-for-claude-code-codex-and-cursor) · [What it checks](#what-it-checks) · [Security checks](#security-checks) · [Install](#install) · [Limitations](#known-limitations) · [Roadmap](#roadmap) · [Contributing](#contributing)
+**Contents:** [Try it](#try-it-in-30-seconds) · [Checkup](#checkup) · [Revive](#revive) · [Slim](#slim) · [Why trust it](#why-trust-the-grade) · [Scan and fix](#lint-and-fix) · [GitHub Action](#github-action) · [pre-commit](#pre-commit-hook) · [Fuzz and verdict](#fuzz-and-verdict--launch-the-server-and-check-it) · [Guard](#guard--catch-tool-calls-that-report-success-but-didnt-work) · [Plugin](#plugin-for-claude-code-codex-and-cursor) · [What it checks](#what-it-checks) · [Security checks](#security-checks) · [Install](#install) · [Limitations](#known-limitations) · [Roadmap](#roadmap) · [Contributing](#contributing)
 
 ## Try it in 30 seconds
 
@@ -82,6 +92,23 @@ It reads the configs of Claude Code and its plugins, Claude Desktop, Cursor, VS 
 - **It notices what changed.** If a server lost tools or went back to an older version since your last checkup, you get a warning. To compare, it saves each working server's name, app, tool names and version in a file on your machine (`~/.local/state/mcp-doctor/checkup.json`, or `%LOCALAPPDATA%\mcp-doctor\checkup.json` on Windows). `--no-history` turns that off. Servers from `--config` files aren't saved.
 
 `checkup NAME` checks one server, `--json` is for scripts, and the exit code is 1 when something is broken.
+
+<a id="revive"></a>
+
+## Start any Python tool that crashes
+
+It works on ordinary command-line tools too, not only MCP servers. Many popular ones crash on a fresh install, often because a new Python dropped something they use:
+
+```console
+$ uvx mcp-server-lint@latest revive thefuck
+Trying thefuck. This runs its --help, and may download other Python versions.
+  as is: ModuleNotFoundError: No module named 'distutils'
+WORKS  thefuck 3.32 starts with this:
+
+  uv tool install --python 3.11 thefuck
+```
+
+It reads each crash, then tries another Python or a missing package until the tool starts. It asks before installing the tool, though the Python versions uv downloads to try it stay on your disk. It only adds packages from [a short fixed list](mcp_doctor/revive.py), since anyone can publish a package under the name of a missing module. It needs [uv](https://docs.astral.sh/uv), and it checks only that `--help` runs, so parts of an old tool may still fail.
 
 <a id="slim"></a>
 
