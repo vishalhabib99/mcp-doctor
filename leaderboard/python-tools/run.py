@@ -108,7 +108,10 @@ def check(tool: dict[str, str], python_dir: str) -> dict:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "TMPDIR") if k in os.environ}
         env.update(UV_CACHE_DIR=f"{tmp}/cache", UV_TOOL_DIR=f"{tmp}/tools", UV_TOOL_BIN_DIR=f"{tmp}/bin",
-                   UV_PYTHON_INSTALL_DIR=python_dir, UV_PYTHON_PREFERENCE="only-managed", UV_NO_PROGRESS="1",
+                   UV_PYTHON_INSTALL_DIR=python_dir, UV_PYTHON_PREFERENCE="only-managed",
+                   # A fix that names no Python is tried on the one that crashed, not on whichever
+                   # another tool just downloaded. A fix's own --python wins over this.
+                   UV_PYTHON=PYTHON, UV_NO_PROGRESS="1",
                    DO_NOT_TRACK="1", BROWSER="/bin/false")
         code, output = run(["uvx", "--python", PYTHON, "--from", tool["name"], tool["exe"], "--help"], env, tmp)
         fresh = {"result": judge(code, output), "code": code}

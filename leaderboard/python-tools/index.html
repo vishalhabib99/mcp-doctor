@@ -65,7 +65,7 @@ ModuleNotFoundError: No module named 'distutils'</pre>
       <p><strong>Why:</strong> Python 3.13 removed <code>cgi</code>, and Python 3.12 removed <code>distutils</code>. hug uses both, so the error depends on your Python version.</p>
       <p><strong>Fix:</strong></p>
       <pre class="badge-snippet">uv tool install --python 3.11 hug</pre>
-      <p>Tested with <a href="https://github.com/hugapi/hug">hug</a> 2.6.1. It also ran a small hug command.</p>
+      <p>Tested with <a href="https://github.com/hugapi/hug">hug</a> 2.6.2. It also ran a small hug command.</p>
     </section>
     <section id="oterm">
       <h2>oterm: can't be built on Python 3.15</h2>

@@ -73,6 +73,13 @@ def test_check_fix_works(monkeypatch):
     assert (row["verdict"], row["version"], row["fresh"]["same_error"]) == (tools.WORKS, "3.32", True)
 
 
+def test_every_command_gets_the_python_that_crashed(monkeypatch):
+    seen = []
+    monkeypatch.setattr(tools, "run", lambda command, env, cwd: seen.append(env["UV_PYTHON"]) or (0, ""))
+    tools.check(tools.TOOLS[1], "/pythons")
+    assert set(seen) == {tools.PYTHON}
+
+
 def test_check_failed_install_is_the_fix_failing_unless_it_was_the_network(monkeypatch):
     crash = (1, "ModuleNotFoundError: No module named 'distutils'")
     assert scripted(monkeypatch, crash, (1, "error: No solution found"), (0, ""))["verdict"] == tools.FIX_FAILS
