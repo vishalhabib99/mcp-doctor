@@ -108,7 +108,7 @@ WORKS  thefuck 3.32 starts with this:
   uv tool install --python 3.11 thefuck
 ```
 
-It reads each crash, then tries another Python or a missing package until the tool starts. It asks before installing the tool, though the Python versions uv downloads to try it stay on your disk. It only adds packages from [a short fixed list](mcp_doctor/revive.py), since anyone can publish a package under the name of a missing module. It needs [uv](https://docs.astral.sh/uv), and it checks only that `--help` runs, so parts of an old tool may still fail.
+It reads each crash, then tries another Python or a missing package until the tool starts. It asks before installing the tool, though the Python versions uv downloads to try it stay on your disk. It only adds packages from [a short fixed list](mcp_doctor/revive.py), since anyone can publish a package under the name of a missing module. It needs [uv](https://docs.astral.sh/uv), and it checks only that `--help` runs, so parts of an old tool may still fail. If a tool only runs on a Python that no longer gets security fixes, it says so.
 
 <a id="slim"></a>
 

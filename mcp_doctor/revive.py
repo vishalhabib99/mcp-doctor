@@ -20,7 +20,8 @@ from dataclasses import dataclass
 
 from mcp_doctor import checkup
 
-NEWEST, OLDEST = 15, 10  # Python 3 minors: where to start when uv doesn't say, and where to stop
+NEWEST, OLDEST = 15, 9  # Python 3 minors: where to start when uv doesn't say, and where to stop
+UNSUPPORTED = 10  # this Python 3 minor and older no longer get security fixes (3.10 ended in October 2026)
 
 # Modules that left the standard library -> the last Python 3 minor that has them.
 _REMOVED = {
@@ -40,6 +41,8 @@ _PACKAGE = {
     "typing_extensions": "typing_extensions", "yaml": "pyyaml",
 }
 
+# Python 3.10 dropped the old names for what lives in collections.abc.
+_OLD_COLLECTIONS = re.compile(r"cannot import name '\w+' from 'collections'|module 'collections' has no attribute '[A-Z]")
 _MISSING = re.compile(r"No module named '([\w.]+)'")
 _SPEC = re.compile(r"([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(\[[\w,.-]+\])?")
 
@@ -57,6 +60,8 @@ class Result:
     options: list[str]
     command: str = ""
     version: str = ""
+    minor: int | None = None  # the Python 3 minor it ran on
+    uvx_fails: bool = False  # it starts once installed, but not through uvx
 
 
 def _env() -> dict[str, str]:
@@ -79,12 +84,12 @@ def _plain(text: str) -> str:
     return "".join(c for c in text if c in "\n\t" or c.isprintable())
 
 
-def _run(argv: list[str], timeout: float) -> tuple[int | None, str]:
+def _run(argv: list[str], timeout: float, extra: dict[str, str] | None = None) -> tuple[int | None, str]:
     """(exit code or None when it didn't finish, everything it printed). Leaves nothing running."""
     # A file, not a pipe: a process the tool leaves behind would hold a pipe open.
     with tempfile.TemporaryFile() as out:
         proc = subprocess.Popen([_program(argv[0]) or argv[0], *argv[1:]], stdin=subprocess.DEVNULL, stdout=out,
-                                stderr=subprocess.STDOUT, env=_env(), start_new_session=os.name != "nt")
+                                stderr=subprocess.STDOUT, env={**_env(), **(extra or {})}, start_new_session=os.name != "nt")
         code = None
         try:
             code = proc.wait(timeout)
@@ -159,8 +164,8 @@ def read_help(code: int | None, text: str) -> Try:
         errors = re.findall(r"^(\w[\w.]*(?:Error|Exception|Exit|Interrupt)\b.*)", crash, re.M)
         last = errors[-1][:200] if errors else _last(crash)
         return Try("starts") if last.startswith("EOFError") else Try("broken", last, crash)  # EOF: it asked for input
-    if m := _MISSING.search(text):
-        return Try("broken", m[0], text)
+    if m := _MISSING.search(text) or re.search(r"^SyntaxError: .*", text, re.M):
+        return Try("broken", m[0][:200], text)
     # Some tools exit with an error after printing their help, or don't know --help.
     if re.search(r"usage|options|arguments?\b|unrecogni[sz]ed|unknown|--help", text, re.I):
         return Try("starts")
@@ -176,12 +181,25 @@ def next_step(found: Try, minor: int, added: list[str]) -> tuple[int, str | None
             return _REMOVED[top], None
         if top in _PACKAGE and _PACKAGE[top] not in added:
             return minor, _PACKAGE[top]
+    if _OLD_COLLECTIONS.search(found.text) and minor > 9:
+        return 9, None
     if "on this Python" not in found.why:
         return None
     newer = [int(m) for m in re.findall(r"Python\s*>=\s*3\.(\d+)", found.text) if int(m) > minor]
     if newer:
         return max(newer), None
     return (minor - 1, None) if minor > OLDEST else None
+
+
+def _help_installed(options: list[str], spec: str, command: str, timeout: float) -> Try:
+    """The same check on a real `uv tool install`, in a folder that is thrown away."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if sys.version_info >= (3, 10) else tempfile.TemporaryDirectory() as folder:
+        place = {"UV_TOOL_DIR": os.path.join(folder, "tools"), "UV_TOOL_BIN_DIR": os.path.join(folder, "bin")}
+        code, text = _run(["uv", "tool", "install", *options, spec], timeout, place)
+        program = shutil.which(command, path=place["UV_TOOL_BIN_DIR"])
+        if code != 0 or not program:
+            return Try("unsure", _last(text))
+        return read_help(*_run([program, "--help"], timeout, place))
 
 
 def _options(minor: int | None, added: list[str]) -> list[str]:
@@ -207,9 +225,14 @@ def find(spec: str, timeout: float, say=lambda line: None) -> Result:
                 commands, key=lambda c: (c not in name, len(c)))
             command = re.sub(r"\.exe$", "", command)
             found = read_help(*_run(_uvx(options, spec, command, "--help"), timeout))
+            # uvx puts a line in front of a plain script, and some scripts can't have one there.
+            if found.why.startswith("SyntaxError: from __future__ imports must occur"):
+                installed = _help_installed(options, spec, command, timeout)
+                if installed.state == "starts":
+                    return Result(installed, options, command, version, minor, True)
         else:
             found = about
-        result = Result(found, options, command, version)
+        result = Result(found, options, command, version, minor)
         if found.state != "broken":
             return result
         say(f"{' '.join(options) or 'as is'}: {found.why}")
@@ -279,16 +302,28 @@ def main(argv: list[str]) -> int:
     if found.state != "starts":
         print({"nothing": "Nothing to repair: ", "unsure": "Can't tell: "}.get(found.state, "Not repaired: ") + found.why)
         return 1
+    repaired = bool(options) or result.uvx_fails
     named = "" if _same(result.command, _SPEC.fullmatch(args.tool)[1]) else f" (its command is `{result.command}`)"
-    print(f"{'WORKS' if options else 'OK'}  {args.tool} {result.version}{named} starts" + (" with this:" if options else " as is."))
+    print(f"{'WORKS' if repaired else 'OK'}  {args.tool} {result.version}{named} starts" + (" with this:" if repaired else " as is."))
+    notes = []
     latest = _latest(args.tool)
     if latest.get("version") not in (None, result.version):
-        needs = latest.get("requires_python")
-        print(_plain(f"  Note: this isn't the latest version, which is {latest['version']}" + (f" and needs Python {needs}." if needs else ".")))
-    if not options:
-        return 0
+        needs = latest.get("requires_python") or ""
+        low, high = re.search(r">=?\s*3\.(\d+)", needs), re.search(r"<\s*3\.(\d+)", needs)
+        blocked = result.minor and ((low and int(low[1]) > result.minor) or (high and int(high[1]) <= result.minor))
+        notes.append(f"this isn't the latest version, which is {latest['version']}" + (f" and needs Python {needs}." if blocked else "."))
+    if options and result.minor and result.minor <= UNSUPPORTED:
+        notes.append(f"Python 3.{result.minor} no longer gets security fixes, so don't use this with files or sites you don't trust.")
+    if result.uvx_fails:
+        notes.append("it crashes when run with uvx, but works once installed.")
     install = ["uv", "tool", "install", *options, args.tool]
-    print(f"\n  {_quote(install)}\n\nOnly --help was checked, so parts of it may still fail.", flush=True)
+    if repaired:
+        print(f"\n  {_quote(install)}\n")
+    for note in notes:
+        print(_plain(f"Note: {note}"))
+    if not repaired:
+        return 0
+    print("Only --help was checked, so parts of it may still fail.", flush=True)
     try:
         if not args.yes:
             if not sys.stdin.isatty():
