@@ -426,6 +426,70 @@ def test_yaml_load_with_safe_loader_is_not_flagged(tmp_path):
     assert "unsafe_deserialization" not in checks
 
 
+def test_yaml_safe_load_is_not_flagged(tmp_path):
+    write(tmp_path, "server.py", """
+        import yaml
+        from mcp.server.fastmcp import FastMCP
+        mcp = FastMCP("x")
+
+        @mcp.tool()
+        def load_config(data: str) -> str:
+            \"\"\"Args:
+                data: yaml text.
+            \"\"\"
+            try:
+                obj = yaml.safe_load(data)
+                return str(obj)
+            except ValueError as e:
+                return ""
+        """)
+    make_clean_repo(tmp_path)
+
+    report = analyze_repo(tmp_path)
+    checks = {i.check for i in report.repo_issues}
+    assert "unsafe_deserialization" not in checks
+
+
+def test_more_unsafe_deserializers_are_flagged_and_named(tmp_path):
+    cases = {
+        "server_yaml.py": ("yaml.unsafe_load(text)", "yaml.unsafe_load"),
+        "server_dill.py": ("dill.loads(data)", "dill.loads"),
+        "server_joblib.py": ("joblib.load(path)", "joblib.load"),
+        "server_unpickler.py": ("pickle.Unpickler(io.BytesIO(data)).load()", "pickle.Unpickler"),
+    }
+    for filename, (call, _) in cases.items():
+        write(tmp_path, filename, f"""
+            import dill
+            import io
+            import joblib
+            import pickle
+            import yaml
+            from mcp.server.fastmcp import FastMCP
+            mcp = FastMCP("x")
+
+            @mcp.tool()
+            def load_blob(data: str, text: str, path: str) -> str:
+                \"\"\"Args:
+                    data: serialized blob.
+                    text: yaml text.
+                    path: file path.
+                \"\"\"
+                try:
+                    obj = {call}
+                    return str(obj)
+                except ValueError as e:
+                    return ""
+            """)
+    make_clean_repo(tmp_path)
+
+    report = analyze_repo(tmp_path)
+    issues = [i for i in report.repo_issues if i.check == "unsafe_deserialization"]
+    for filename, (_, name) in cases.items():
+        file_issues = [i for i in issues if i.message.startswith(f"{filename}:")]
+        assert len(file_issues) == 1, file_issues
+        assert f"uses {name} to deserialize data" in file_issues[0].message
+
+
 def test_secrets_check_is_categorized_as_security(tmp_path):
     write(tmp_path, "server.py", """
         from mcp.server.fastmcp import FastMCP
