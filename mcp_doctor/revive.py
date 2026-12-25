@@ -284,7 +284,7 @@ def main(argv: list[str]) -> int:
     if not options:
         return 0
     install = ["uv", "tool", "install", *options, args.tool]
-    print(f"\n  {_quote(install)}\n\nOnly --help was checked, so parts of it may still fail.")
+    print(f"\n  {_quote(install)}\n\nOnly --help was checked, so parts of it may still fail.", flush=True)
     try:
         if not args.yes:
             if not sys.stdin.isatty():

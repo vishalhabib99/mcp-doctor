@@ -1,0 +1,7 @@
+Trying thefuck. This runs its --help, and may download other Python versions.
+  as is: ModuleNotFoundError: No module named 'distutils'
+WORKS  thefuck 3.32 starts with this:
+
+  uv tool install --python 3.11 thefuck
+
+Only --help was checked, so parts of it may still fail.
