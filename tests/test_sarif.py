@@ -116,6 +116,13 @@ def test_rules_match_results(tmp_path):
     assert "security" not in tags["none_default_type"]
 
 
+def test_paths_name_no_base_the_file_does_not_define(tmp_path):
+    # A reader other than GitHub can't resolve a uriBaseId that the run doesn't define.
+    run = _run(_write(tmp_path))
+    for result in run["results"]:
+        assert set(result["locations"][0]["physicalLocation"]["artifactLocation"]) == {"uri"}
+
+
 def test_errors_come_first(tmp_path):
     levels = [r["level"] for r in _run(_write(tmp_path))["results"]]
     assert levels == sorted(levels, key=lambda level: level != "error")
