@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MCP server won't start? Common errors and how to fix them</title>
-  <meta name="description" content="What the most common MCP server start-up errors mean and how to fix each one, including No module named &#x27;mcp.server.fastmcp&#x27;, pydantic, Python version, npx and Docker errors.">
+  <meta name="description" content="What the most common MCP server start-up errors mean and how to fix each one, including MCP error -32000: Connection closed, -32001: Request timed out, spawn npx ENOENT, invalid JSON and No module named &#x27;mcp.server.fastmcp&#x27;.">
   <meta property="og:title" content="MCP server won't start? Common errors and how to fix them">
-  <meta property="og:description" content="What the most common MCP server start-up errors mean and how to fix each one, including No module named &#x27;mcp.server.fastmcp&#x27;, pydantic, Python version, npx and Docker errors.">
+  <meta property="og:description" content="What the most common MCP server start-up errors mean and how to fix each one, including MCP error -32000: Connection closed, -32001: Request timed out, spawn npx ENOENT, invalid JSON and No module named &#x27;mcp.server.fastmcp&#x27;.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://vishalhabib99.github.io/mcp-doctor/errors/">
   <link rel="canonical" href="https://vishalhabib99.github.io/mcp-doctor/errors/">
@@ -25,6 +25,10 @@
       <pre class="badge-snippet">uvx mcp-server-lint@latest checkup</pre>
       <p>It starts each server but never calls a tool. Add <code>--fix</code> and it tries the repairs it knows, then asks before it edits your config. <a href="https://github.com/vishalhabib99/mcp-doctor#checkup">What it does and doesn't touch</a>.</p>
       <ul>
+      <li><a href="#connection-closed">MCP error -32000: Connection closed, or "Server disconnected"</a></li>
+      <li><a href="#timed-out">MCP error -32001: Request timed out</a></li>
+      <li><a href="#not-json">Unexpected token … is not valid JSON</a></li>
+      <li><a href="#enoent">spawn npx ENOENT</a></li>
       <li><a href="#mcp-2">No module named 'mcp.server.fastmcp'</a></li>
       <li><a href="#pydantic">cannot import name 'eval_type_backport' from 'pydantic'</a></li>
       <li><a href="#python-version">No solution found: it needs a newer Python</a></li>
@@ -34,11 +38,42 @@
       <li><a href="#docker">Cannot connect to the Docker daemon</a></li>
       <li><a href="#port">Address already in use</a></li>
       <li><a href="#distutils">No module named 'distutils'</a></li>
+      <li><a href="#event-loop">There is no current event loop in thread 'MainThread'</a></li>
+      <li><a href="#collections">module 'collections' has no attribute 'Callable'</a></li>
       <li><a href="#pkg-resources">No module named 'pkg_resources'</a></li>
       <li><a href="#future-imports">from __future__ imports must occur at the beginning of the file</a></li>
       </ul>
     </section>
 
+    <section id="connection-closed">
+      <h2>MCP error -32000: Connection closed, or "Server disconnected"</h2>
+      <pre class="badge-snippet">MCP error -32000: Connection closed</pre>
+      <p><strong>Why:</strong> The server stopped, or never started. This message doesn't say why, so look for the error behind it.</p>
+      <p><strong>Fix:</strong> Run <code>uvx mcp-server-lint@latest checkup</code>. It starts the server and shows its own error. For example, for a server that stops because a key is missing:</p>
+      <pre class="badge-snippet">it needs a setting it didn't get: Error: API_KEY environment variable is required
+Fix: set API_KEY in this server's `env` in the config</pre>
+      <p>If the server starts fine there but still disconnects in your app, look in the app's MCP log for the last line before it stopped.</p>
+    </section>
+    <section id="timed-out">
+      <h2>MCP error -32001: Request timed out</h2>
+      <pre class="badge-snippet">MCP error -32001: Request timed out</pre>
+      <p><strong>Why:</strong> The server didn't answer in time. When it happens at start-up, the server may still be downloading, or waiting for something. When it happens later, one tool call took too long.</p>
+      <p><strong>Fix:</strong> At start-up, run the server's command once in a terminal. That finishes any download and shows what it's waiting for. <code>checkup</code> waits 60 seconds for each server and tells you which ones never answer. It doesn't call tools, so it can't find a slow one.</p>
+    </section>
+    <section id="not-json">
+      <h2>Unexpected token … is not valid JSON</h2>
+      <pre class="badge-snippet">SyntaxError: Unexpected token 'S', "Starting s"... is not valid JSON</pre>
+      <p><strong>Why:</strong> The app expected an MCP message and got plain text. The quoted part is the start of that text. Usually the server prints a log line to standard output, where only MCP messages belong.</p>
+      <p><strong>Fix:</strong> If you maintain the server, send logs to standard error: <code>print(..., file=sys.stderr)</code> in Python, <code>console.error(...)</code> in JavaScript. If you don't, tell the maintainer which line it prints; <code>checkup</code> shows it.</p>
+    </section>
+    <section id="enoent">
+      <h2>spawn npx ENOENT</h2>
+      <pre class="badge-snippet">Error: spawn npx ENOENT
+Error: spawn uvx ENOENT</pre>
+      <p><strong>Why:</strong> The app can't find the program that starts the server. It isn't installed, or your app doesn't look in the folder it's in.</p>
+      <p><strong>Fix:</strong> Install <a href="https://nodejs.org">Node.js</a> for <code>npx</code>, or <a href="https://docs.astral.sh/uv">uv</a> for <code>uvx</code>. If it works in your terminal but not in the app, put the full path in <code>command</code>. <code>which npx</code> prints it, or <code>where npx</code> on Windows.</p>
+      <p>On Windows, the cause is often in the app or tool that starts the server, so <code>checkup</code> may find nothing wrong.</p>
+    </section>
     <section id="mcp-2">
       <h2>No module named 'mcp.server.fastmcp'</h2>
       <pre class="badge-snippet">ModuleNotFoundError: No module named &#x27;mcp.server.fastmcp&#x27;
@@ -110,7 +145,26 @@ OSError: [Errno 48] Address already in use</pre>
       <p><strong>Why:</strong> Python 3.12 removed <code>distutils</code>, and the tool still needs it. This breaks many older Python command-line tools, not only MCP servers.</p>
       <p><strong>Fix:</strong> Run it on Python 3.11:</p>
       <pre class="badge-snippet">uvx --python 3.11 TOOL-NAME</pre>
-      <p><code>uvx mcp-server-lint@latest revive TOOL-NAME</code> looks for a combination that works. <a href="https://github.com/vishalhabib99/mcp-doctor#revive">How revive works</a>.</p>
+      <p>For a command-line tool, <code>uvx mcp-server-lint@latest revive TOOL-NAME</code> looks for a combination that works (<a href="https://github.com/vishalhabib99/mcp-doctor#revive">how revive works</a>). For an MCP server in an app's config, use <code>uvx mcp-server-lint@latest checkup --fix</code>.</p>
+    </section>
+
+    <section id="event-loop">
+      <h2>There is no current event loop in thread 'MainThread'</h2>
+      <pre class="badge-snippet">RuntimeError: There is no current event loop in thread 'MainThread'.</pre>
+      <p><strong>Why:</strong> Python 3.14 stopped creating an event loop by itself, and the tool relies on the old behavior.</p>
+      <p><strong>Fix:</strong> Run it on Python 3.13:</p>
+      <pre class="badge-snippet">uvx --python 3.13 TOOL-NAME</pre>
+      <p><code>uvx mcp-server-lint@latest revive TOOL-NAME</code> finds this too. <code>pyatv</code> 0.18.0 is one tool it gets to start.</p>
+    </section>
+
+    <section id="collections">
+      <h2>module 'collections' has no attribute 'Callable'</h2>
+      <pre class="badge-snippet">AttributeError: module 'collections' has no attribute 'Callable'
+ImportError: cannot import name 'MutableMapping' from 'collections'</pre>
+      <p><strong>Why:</strong> Python 3.10 removed these old names, and the tool still uses them.</p>
+      <p><strong>Fix:</strong> Look for a newer version of the tool first. If there isn't one, run it on Python 3.9:</p>
+      <pre class="badge-snippet">uvx --python 3.9 TOOL-NAME</pre>
+      <p>Python 3.9 no longer gets security fixes, so don't use it with files or sites you don't trust.</p>
     </section>
 
     <section id="pkg-resources">
