@@ -83,6 +83,23 @@ It reads the configs of Claude Code and its plugins, Claude Desktop, Cursor, VS 
 
 `checkup NAME` checks one server, `--json` is for scripts, and the exit code is 1 when something is broken.
 
+<a id="revive"></a>
+
+## Start any Python tool that crashes
+
+It works on ordinary command-line tools too, not only MCP servers. Many popular ones crash on a fresh install, often because a new Python dropped something they use:
+
+```console
+$ uvx mcp-server-lint@latest revive thefuck
+Trying thefuck. This runs its --help, and may download other Python versions.
+  as is: ModuleNotFoundError: No module named 'distutils'
+WORKS  thefuck 3.32 starts with this:
+
+  uv tool install --python 3.11 thefuck
+```
+
+It reads each crash, then tries an older Python or a missing package until the tool starts. It asks before installing anything for good, and only adds packages from [a short fixed list](mcp_doctor/revive.py), since anyone can publish a package under the name of a missing module. It needs [uv](https://docs.astral.sh/uv), and it checks only that `--help` runs, so parts of an old tool may still fail.
+
 <a id="slim"></a>
 
 ### When a server's tools fill the context
