@@ -571,6 +571,7 @@ class StdioLink:
                 raise Failure(BROKEN, f"`{server.command}` is there, but isn't allowed to run",
                               f"run `chmod +x {shlex.quote(path)}`")
             raise Failure(BROKEN, f"`{server.command}` isn't installed, or isn't on PATH", _install_hint(server.command))
+        self.program = program
         try:
             self.proc = subprocess.Popen(
                 [program, *server.args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -644,6 +645,10 @@ class StdioLink:
 
     def _explain(self, what: str, timed_out: bool = False) -> Failure:
         said = self.stderr if any(line.strip() for line in self.stderr) else self.noise  # some print errors to stdout
+        # Systems word this one differently, so look at the script instead of the message.
+        needs = _first_line_program(self.program) if os.name != "nt" and any(re.search(r"\benv: ", s) for s in said) else None
+        if needs and needs.endswith("\r"):
+            return _needs_program(needs, self.server)
         return explain_stderr("\n".join(said), self.server, what, timed_out)
 
     def close(self):
@@ -847,7 +852,7 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
         return Failure(BROKEN, "the npm package in the config doesn't exist", "check the package name for a typo or a rename")
     if re.search(r"Cannot connect to the Docker daemon|docker daemon is not running", text):
         return Failure(BROKEN, "Docker isn't running", "start Docker")
-    m = re.search(r"^(?:/usr/bin/)?env: ['\u2018]?([^\s:'\u2019\\]+)(['\u2019]?(?:\$')?(?:\\r|\r))?['\u2019]?: No such file or directory", text, re.M)
+    m = re.search(r"^(?:/usr/bin/)?env: \$?['\u2018]?([^\s:'\u2019\\]+)(['\u2019]?(?:\$')?(?:\\r|\r))?['\u2019]?: No such file or directory", text, re.M)
     if m:
         return _needs_program(m[1] + ("\r" if m[2] else ""), server)
     m = re.search(r"^KeyError: '([A-Za-z_]\w*)'\s*\Z", text, re.M)

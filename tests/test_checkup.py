@@ -988,6 +988,7 @@ def test_a_script_that_cannot_run_says_what_it_needs(capsys, tmp_path, first_lin
     ("env: python: No such file or directory", "`python3` as `command`"),
     ("env: 'python3\\r': No such file or directory", "LF"),
     ("env: python3\\r: No such file or directory", "LF"),
+    ("env: $'python3\\r': No such file or directory", "LF"),
     ("/usr/bin/env: 'python3'$'\\r': No such file or directory\n"
      "/usr/bin/env: use -[v]S to pass options in shebang lines", "LF"),
 ])
@@ -1001,3 +1002,13 @@ def test_windows_is_never_told_to_chmod(capsys, tmp_path):
     script.write_text("x")
     _, got, _ = run(capsys, {"s": {"command": str(script)}}, tmp_path)
     assert got["s"]["status"] == "broken" and "chmod" not in str(got["s"]["problems"])
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows doesn't use the #! line")
+def test_windows_line_endings_are_found_however_env_words_it(tmp_path):
+    script = tmp_path / "server"
+    script.write_bytes(b"#!/usr/bin/env python3\r\n")
+    link = checkup.StdioLink.__new__(checkup.StdioLink)
+    link.program, link.server, link.noise = str(script), checkup.Server("s", [], command=str(script)), []
+    link.stderr = ["env: some wording nobody has seen", "env: use -[v]S to pass options in shebang lines"]
+    assert "Windows line endings" in link._explain("it exits before answering").problem
