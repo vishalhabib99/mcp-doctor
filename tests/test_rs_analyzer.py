@@ -355,3 +355,10 @@ def test_tool_name_from_the_impls_own_name_method(tmp_path):
         }
         """)
     assert set(tools) == {"ctx_memory"}
+
+
+def test_a_description_split_across_lines_is_joined_with_windows_line_endings(tmp_path):
+    from mcp_doctor.rs_analyzer import _unescape
+
+    for newline in ("\n", "\r\n"):
+        assert _unescape(f"get a \\{newline}    public URL.") == "get a public URL."

@@ -76,7 +76,7 @@ def _walk(node):
         stack.extend(reversed(n.children))
 
 
-_ESCAPE = re.compile(r"\\(?:\n[ \t\r\n]*|u\{([0-9a-fA-F]{1,6})\}|x([0-9a-fA-F]{2})|(.))", re.S)
+_ESCAPE = re.compile(r"\\(?:\r?\n[ \t\r\n]*|u\{([0-9a-fA-F]{1,6})\}|x([0-9a-fA-F]{2})|(.))", re.S)
 _SIMPLE_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", "\\": "\\", '"': '"', "'": "'"}
 
 
