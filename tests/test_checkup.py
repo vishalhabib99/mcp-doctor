@@ -154,6 +154,23 @@ def test_cline_remote_without_type_is_sse(tmp_path):
     assert found["remote-http"].sse is False
 
 
+def test_cline_servers_added_with_its_cli_are_read(tmp_path):
+    # `cline mcp add` nests the command or url; older files say transportType.
+    path = tmp_path / "cline_mcp_settings.json"
+    path.write_text(json.dumps({"mcpServers": {
+        "local": {"transport": {"type": "stdio", "command": "uvx", "args": ["x"], "env": {"A": "1"}}},
+        "http": {"transport": {"type": "streamableHttp", "url": "http://localhost:1/mcp"}},
+        "sse": {"transport": {"type": "sse", "url": "http://localhost:1/sse"}},
+        "old-http": {"url": "http://localhost:1/mcp", "transportType": "http"},
+        "off": {"transport": {"type": "stdio", "command": "uvx"}, "disabled": True},
+    }}))
+    found = {s.name: s for s in checkup.read_servers("Cline", path)}
+    assert (found["local"].command, found["local"].args, found["local"].env) == ("uvx", ["x"], {"A": "1"})
+    assert {n: found[n].sse for n in ("http", "sse", "old-http")} == {"http": False, "sse": True, "old-http": False}
+    assert not any(found[n].skip for n in ("local", "http", "old-http"))
+    assert "turned off" in found["off"].skip
+
+
 def test_cline_config_path_can_be_overridden(home, monkeypatch, capsys, tmp_path):
     custom = tmp_path / "custom_cline.json"
     custom.write_text(json.dumps({"mcpServers": {"cline-custom": entry()}}))

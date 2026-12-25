@@ -42,7 +42,8 @@ def _entries(app: str, data: dict, cwd: str | None):
     for table in ("mcpServers", "servers", "mcp_servers"):
         if isinstance(data.get(table), dict):
             for name, raw in data[table].items():
-                yield (table, name), name, app, cwd, raw
+                nested = app == "Cline" and isinstance(raw, dict) and isinstance(raw.get("transport"), dict)
+                yield (table, name, *(["transport"] if nested else [])), name, app, cwd, raw
     if app == "Claude Code" and isinstance(data.get("projects"), dict):
         for folder, project in data["projects"].items():
             entries = project.get("mcpServers") if isinstance(project, dict) else None

@@ -21,7 +21,7 @@
   <main>
     <section>
       <h2>See the server's own error</h2>
-      <p>This starts the MCP servers set up in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex, and shows why each broken one stopped. It never calls a tool. It needs <a href="https://docs.astral.sh/uv">uv</a>.</p>
+      <p>This starts the MCP servers set up in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Kiro, Gemini CLI, Codex and Cline, and shows why each broken one stopped. It never calls a tool. It needs <a href="https://docs.astral.sh/uv">uv</a>.</p>
       <pre class="badge-snippet">uvx mcp-server-lint@latest checkup</pre>
       <p>Add <code>--fix</code> and it tries the repairs it knows, then asks before it changes anything.</p>
       <p><strong>Is the server set up in the project's own folder</strong>, in <code>.mcp.json</code>, <code>.cursor/mcp.json</code> or <code>.vscode/mcp.json</code>? Run it in that folder with <code>--project</code>. It's off by default, because a cloned project's config can run someone else's code.</p>

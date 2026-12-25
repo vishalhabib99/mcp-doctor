@@ -200,6 +200,17 @@ def test_a_claude_code_folder_entry_is_repaired_in_place(home):
 
 
 @posix
+def test_a_server_added_with_clines_cli_is_repaired_in_place(home, monkeypatch):
+    path = home / "cline.json"
+    monkeypatch.setenv("CLINE_MCP_SETTINGS_PATH", str(path))
+    entry = {"transport": {"type": "stdio", "command": "uvx", "args": ["old"]}, "disabled": False}
+    path.write_text(json.dumps({"mcpServers": {"s": entry}}))
+    assert main(["checkup", "--fix", "--yes"]) == 0
+    entry["transport"]["args"] = [*NEW, "old"]
+    assert json.loads(path.read_text()) == {"mcpServers": {"s": entry}}
+
+
+@posix
 def test_a_cloned_folders_config_is_only_touched_with_project(home):
     path = Path.cwd() / ".mcp.json"
     path.write_text(config(s=["old"]))
