@@ -354,6 +354,39 @@ def test_ssrf_flags_variable_url_but_not_literal(tmp_path):
     assert ssrf_issues[0].category == "security"
 
 
+def test_ssrf_flags_httpx_and_request_calls_with_variable_url(tmp_path):
+    write(tmp_path, "server.py", """
+        import httpx
+        import requests
+        from mcp.server.fastmcp import FastMCP
+        mcp = FastMCP("x")
+
+        @mcp.tool()
+        def fetch_url(url: str) -> str:
+            \"\"\"Args:
+                url: the url to fetch.
+            \"\"\"
+            try:
+                r1 = httpx.get(url)
+                r2 = httpx.get("https://example.com/fixed")
+                r3 = httpx.request("GET", url)
+                r4 = requests.request("GET", url)
+                r5 = requests.request("GET", "https://example.com/fixed")
+                r6 = httpx.post(url)
+                method = "GET"
+                r7 = requests.request(method, url)
+                return r1.text + r2.text + r3.text + r4.text + r5.text + r6.text + r7.text
+            except ValueError as e:
+                return ""
+        """)
+    make_clean_repo(tmp_path)
+
+    report = analyze_repo(tmp_path)
+    ssrf_issues = [i for i in report.repo_issues if i.check == "ssrf"]
+    assert len(ssrf_issues) == 5
+    assert all(i.severity == "warning" for i in ssrf_issues)
+
+
 def test_pickle_loads_is_flagged_as_unsafe_deserialization(tmp_path):
     write(tmp_path, "server.py", """
         import pickle

@@ -225,7 +225,9 @@ def scan_dangerous_exec(files: list[Path], root: Path | None = None) -> list[Rep
 # alone, so it's a warning to go look, not a confirmed finding. Documented
 # as heuristic in the README, same honesty standard as every other check.
 _HTTP_CALL_WITH_VAR_ARG = [
-    re.compile(r"\brequests\.(get|post|put|delete|head|patch)\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*[,)]"),
+    re.compile(r"\b(?:requests|httpx)\.(get|post|put|delete|head|patch)\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*[,)]"),
+    # requests.request(method, url, ...) and httpx.request(method, url, ...): the URL is the second argument
+    re.compile(r"\b(?:requests|httpx)\.request\s*\(\s*[^,)]+,\s*([A-Za-z_][A-Za-z0-9_.]*)\s*[,)]"),
     re.compile(r"\burllib\.request\.urlopen\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*[,)]"),
     re.compile(r"\bfetch\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*[,)]"),
     re.compile(r"\baxios\.(get|post|put|delete|head)\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*[,)]"),
