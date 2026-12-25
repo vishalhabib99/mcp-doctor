@@ -252,7 +252,7 @@ Without `--llm`, it never fabricates a real description, guesses at an untyped p
 
 ### Catch breaking changes between releases
 
-Everything else here scores a single snapshot. This compares two: save a `--json` run as a baseline, then re-run later against `--diff-against` that file to catch a tool that's gone, a parameter that's gone, or a parameter that's newly required — the three ways a schema change breaks an agent that already learned the old shape without anyone noticing, since none of them show up in a normal diff review the way a removed function would.
+Everything else here scores a single snapshot. This compares two: save a `--json` run as a baseline, then re-run later against `--diff-against` that file to catch a tool that's gone, a parameter that's gone, a parameter that's newly required, or a Python parameter whose type changed — the ways a schema change breaks an agent that already learned the old shape without anyone noticing, since none of them show up in a normal diff review the way a removed function would.
 
 ```bash
 mcp-doctor . --json > baseline.json        # save today's schema as a baseline
@@ -261,7 +261,7 @@ mcp-doctor . --diff-against baseline.json  # compare against it
 mcp-doctor . --diff-against baseline.json --fail-on-breaking-change  # non-zero exit in CI
 ```
 
-Deliberately doesn't touch the quality/security scores — those are properties of one snapshot, this is a property of two compared, a different kind of question with its own exit code. A **new** tool or a **new optional** parameter is never flagged — nothing an existing caller relied on stopped working. Python, TypeScript and Go (parameter presence and required-ness, not types): Python signatures and schema dicts; TypeScript Zod shapes (`.optional()`, `.nullish()`, `.default()` make a field optional) and raw JSON Schema `required` lists; Go `mcp.Required()` builder options, explicit `InputSchema` `Required` lists, and input structs, where a field is optional only when its `json` tag says `omitempty` or `omitzero`; Rust `Parameters<T>` struct fields, optional when `Option<_>` or `#[serde(default)]`, and `json!` input schemas. A tool whose schema can't be read statically, or a TS/Go tool in a baseline saved before v1.27.0, is skipped rather than compared.
+Deliberately doesn't touch the quality/security scores — those are properties of one snapshot, this is a property of two compared, a different kind of question with its own exit code. A **new** tool or a **new optional** parameter is never flagged — nothing an existing caller relied on stopped working. Neither is a **wider** type, like `int` becoming `int | None`. Types are compared for Python only, and only when they are built from `str`, `int`, `float`, `bool`, `None`, `list` and `dict`; a baseline has to be saved again to include them. Parameter presence and required-ness are read from Python signatures and schema dicts; TypeScript Zod shapes (`.optional()`, `.nullish()`, `.default()` make a field optional) and raw JSON Schema `required` lists; Go `mcp.Required()` builder options, explicit `InputSchema` `Required` lists, and input structs, where a field is optional only when its `json` tag says `omitempty` or `omitzero`; Rust `Parameters<T>` struct fields, optional when `Option<_>` or `#[serde(default)]`, and `json!` input schemas. A tool whose schema can't be read statically, or a TS/Go tool in a baseline saved before v1.27.0, is skipped rather than compared.
 
 <a id="github-action"></a>
 
@@ -608,7 +608,7 @@ Static analysis reads what the code says, so some servers can't be fully read. T
 - **Code is followed by name, not by full import or type resolution.** Two Python helpers with the same name can be confused, an ambiguous TS/JS name is left unresolved, and a tool list built up across several statements (`.push()`, a conditional `.map()`) reports 0 tools rather than a guessed list.
 - **Error handling isn't checked for Go, Rust or the TS low-level `Server` style.** On TS/JS, a tool that hands its errors to a helper can still be flagged. Rust also skips the stdout, dynamic-exec and SSRF checks.
 - **`--fix` is Python only,** and only extends Google-style `Args:` sections.
-- **`--diff-against` compares parameter presence and required-ness, not types.**
+- **`--diff-against` compares parameter types for Python only,** and skips a type it can't resolve, such as a class or an alias.
 - **Duplicate tool names are flagged even on mutually exclusive branches** (an env-selected profile), so treat that warning as worth a glance.
 - **Python is parsed with the running interpreter's grammar:** use a Python at least as new as the server's syntax.
 

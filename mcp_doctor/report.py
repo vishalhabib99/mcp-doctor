@@ -107,6 +107,7 @@ def render_json(report: Report, schema_changes: list[SchemaChange] | None = None
                 "required_param_names": t.required_param_names,
                 "param_names_complete": t.param_names_complete,
                 "params_tracked": t.params_tracked,
+                "param_types": t.param_types,
             }
             for t in report.tools
         ],

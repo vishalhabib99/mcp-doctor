@@ -1,7 +1,8 @@
 """Compares a current Report's per-tool parameter signatures against a
 previously saved `--json` run to catch a breaking schema change an agent
 that already learned the old shape wouldn't expect: a tool that's gone, a
-parameter that's gone, or a parameter that's newly required.
+parameter that's gone, a parameter that's newly required, or a parameter
+whose type no longer accepts what it used to.
 
 Deliberately doesn't fold into the quality/security scores: those are
 properties of a single snapshot, this is a property of *two* snapshots
@@ -11,11 +12,12 @@ compared — a fundamentally different kind of question, with its own
 Python, TypeScript and Go since v1.27.0, Rust since v1.30.0. A tool's parameters are compared only
 when both runs actually read them (`params_tracked`): a TS/Go tool in a
 baseline written before v1.27.0, or one whose schema couldn't be resolved,
-is skipped rather than compared as if it had no parameters. Type changes aren't
-checked either — presence and required-ness alone already catch the two
-most common breaking-change classes (a removed parameter, a
-newly-required one) without needing to resolve and compare arbitrary
-cross-language type annotations.
+is skipped rather than compared as if it had no parameters.
+
+Types are compared for Python only, and only when both sides are made of
+built-in types. A class, an alias or a TypeVar can stand for anything, so a
+parameter that uses one is skipped. So is one that a baseline from an older
+version has no type for. A type that accepts more than before isn't a change.
 
 Coverage is symmetric within Python too now: both the decorator/class-based
 styles and the raw `Tool(inputSchema=...)` constructor style populate
@@ -41,6 +43,7 @@ defaults to complete, matching its pre-existing (correct) behavior.
 
 from __future__ import annotations
 
+import ast
 from dataclasses import dataclass
 
 from .analyzer import ToolFinding
@@ -49,9 +52,86 @@ from .analyzer import ToolFinding
 @dataclass
 class SchemaChange:
     tool: str
-    change: str  # "tool_removed" | "param_removed" | "param_newly_required"
+    change: str  # "tool_removed" | "param_removed" | "param_newly_required" | "param_type_changed"
     detail: str
     severity: str  # "error" (breaking) | "info" (safe addition, not currently emitted)
+
+
+# Built-in types, by the name they're compared under. `typing` spells some of them differently.
+_KNOWN_TYPES = {
+    "str": "str", "int": "int", "float": "float", "bool": "bool", "None": "None",
+    "list": "list", "List": "list", "dict": "dict", "Dict": "dict", "Any": "Any",
+}
+
+
+def _parse_type(node: ast.expr) -> list[tuple[str, list[ast.expr]]] | None:
+    """The alternatives of an annotation as (type, arguments), or None if part of it isn't a built-in type."""
+    if isinstance(node, ast.Constant):
+        if node.value is None:
+            return [("None", [])]
+        if isinstance(node.value, str):  # a quoted annotation
+            try:
+                return _parse_type(ast.parse(node.value, mode="eval").body)
+            except SyntaxError:
+                return None
+        return None
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        return _parse_union([node.left, node.right])
+    args: list[ast.expr] = []
+    if isinstance(node, ast.Subscript):
+        args = list(node.slice.elts) if isinstance(node.slice, ast.Tuple) else [node.slice]
+        node = node.value
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in ("typing", "t"):
+        name = node.attr
+    elif isinstance(node, ast.Name):
+        name = node.id
+    else:
+        return None
+    if args and name == "Annotated":
+        return _parse_type(args[0])
+    if args and name == "Optional":
+        return _parse_union([args[0], ast.Constant(None)])
+    if args and name == "Union":
+        return _parse_union(args)
+    if args and name == "Literal":
+        kinds = {type(a.value).__name__ if isinstance(a, ast.Constant) else "" for a in args}
+        kinds = {"None" if k == "NoneType" else k for k in kinds}
+        return [(k, []) for k in sorted(kinds)] if kinds <= {"str", "int", "bool", "None"} else None
+    return [(_KNOWN_TYPES[name], args)] if name in _KNOWN_TYPES else None
+
+
+def _parse_union(nodes: list[ast.expr]) -> list[tuple[str, list[ast.expr]]] | None:
+    alternatives: list[tuple[str, list[ast.expr]]] = []
+    for node in nodes:
+        parsed = _parse_type(node)
+        if parsed is None:
+            return None
+        alternatives += parsed
+    return alternatives
+
+
+def _still_accepts(current: ast.expr, baseline: ast.expr) -> bool:
+    """Whether `current` takes every value `baseline` took. True when that can't be told."""
+    old, new = _parse_type(baseline), _parse_type(current)
+    if old is None or new is None or any(name == "Any" for name, _ in old + new):
+        return True
+    return all(
+        any(
+            (name == new_name or (name, new_name) == ("int", "float"))
+            # `list` next to `list[int]` says nothing about the items, so only two full types are compared.
+            and (len(args) != len(new_args) or all(map(_still_accepts, new_args, args)))
+            for new_name, new_args in new
+        )
+        for name, args in old
+    )
+
+
+def _type_changed(baseline: str, current: str) -> bool:
+    try:
+        old, new = (ast.parse(t, mode="eval").body for t in (baseline, current))
+    except SyntaxError:
+        return False
+    return not _still_accepts(new, old)
 
 
 def compute_schema_diff(baseline: dict, current_tools: list[ToolFinding]) -> list[SchemaChange]:
@@ -98,5 +178,16 @@ def compute_schema_diff(baseline: dict, current_tools: list[ToolFinding]) -> lis
                 "schema may not supply it.",
                 "error",
             ))
+
+        base_types = base_tool.get("param_types") or {}  # not in a baseline from an older version
+        for param in sorted(base_types.keys() & current.param_types.keys()):
+            old, new = base_types[param], current.param_types[param]
+            if _type_changed(old, new):
+                changes.append(SchemaChange(
+                    name, "param_type_changed",
+                    f"Parameter '{param}' was `{old}` in the baseline and is `{new}` now — a value "
+                    "that used to be valid can get rejected.",
+                    "error",
+                ))
 
     return changes
