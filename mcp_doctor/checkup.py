@@ -125,6 +125,18 @@ def _load(path: Path) -> dict:
     return _parse_config(path.read_text(encoding="utf-8-sig"), path.suffix)
 
 
+def _claude_code_rejects(path: Path) -> int | None:
+    """The line where Claude Code stops reading its own config. Unlike VS Code, it takes no comments or trailing commas."""
+    text = path.read_text(encoding="utf-8-sig")
+    if path.name not in (".mcp.json", ".claude.json") or not text.strip():
+        return None
+    try:
+        json.loads(text)
+    except json.JSONDecodeError as e:
+        return e.lineno
+    return None
+
+
 def _parse_config(text: str, suffix: str) -> dict:
     if suffix == ".toml":
         try:
@@ -1213,6 +1225,10 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             try:
                 servers += read_servers(app, path, cwd)
+                line = _claude_code_rejects(path)
+                if line:
+                    note(f"warning: Claude Code can't read {path}, near line {line}, so it loads none of the servers "
+                         "in it. Remove any comments and trailing commas.")
             except (OSError, ValueError) as e:
                 failed = True
                 # A parser's message can quote the file, so give only the position.
