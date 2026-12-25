@@ -145,7 +145,7 @@ OSError: [Errno 48] Address already in use</pre>
       <p><strong>Why:</strong> Python 3.12 removed <code>distutils</code>, and the tool still needs it. This breaks many older Python command-line tools, not only MCP servers.</p>
       <p><strong>Fix:</strong> Run it on Python 3.11:</p>
       <pre class="badge-snippet">uvx --python 3.11 TOOL-NAME</pre>
-      <p>For a command-line tool, <code>uvx mcp-server-lint@latest revive TOOL-NAME</code> looks for a combination that works (<a href="https://github.com/vishalhabib99/mcp-doctor#revive">how revive works</a>). For an MCP server in an app's config, use <code>uvx mcp-server-lint@latest checkup --fix</code>.</p>
+      <p>For a command-line tool, <code>uvx mcp-server-lint@latest revive TOOL-NAME</code> looks for a combination that works (<a href="https://github.com/vishalhabib99/mcp-doctor#revive">how revive works</a>). For an MCP server in an app's config, add <code>"--python", "3.11"</code> to the start of its <code>args</code> yourself; <code>checkup --fix</code> doesn't repair this one yet.</p>
     </section>
 
     <section id="event-loop">
