@@ -17,10 +17,10 @@ LINE = "If this helped, please star mcp-doctor so others can find it: https://gi
 def ask_once(say=print) -> None:
     if "CI" in os.environ or not (sys.stdin and sys.stdin.isatty() and sys.stdout and sys.stdout.isatty()):
         return
-    shown = history.file().parent / "star-asked"
     try:
+        shown = history.file().parent / "star-asked"
         shown.parent.mkdir(parents=True, exist_ok=True)
         shown.touch(exist_ok=False)
-    except OSError:  # shown before, or it can't be saved
+    except (OSError, RuntimeError):  # shown before, or it can't be saved (RuntimeError: no home folder)
         return
     say(f"\n{LINE}")
