@@ -641,6 +641,48 @@ def _python_for(bound: re.Match) -> str:
     return f">={major}.{minor}.{patch},<{major}.{minor + 1}" if patch else f"{major}.{minor}"
 
 
+# Modules that left the standard library -> the last Python 3 minor that has them.
+REMOVED_MODULES = {
+    **dict.fromkeys(("asynchat", "asyncore", "distutils", "imp", "smtpd"), 11),
+    **dict.fromkeys((
+        "aifc", "audioop", "cgi", "cgitb", "chunk", "crypt", "imghdr", "lib2to3", "mailcap", "msilib", "nis",
+        "nntplib", "ossaudiodev", "pipes", "sndhdr", "spwd", "sunau", "telnetlib", "uu", "xdrlib",
+        "pyaudioop",  # what pydub falls back to when audioop is gone
+    ), 12),
+}
+
+# Names that left a standard library module -> the last Python 3 minor that has them.
+_REMOVED_NAMES = {
+    ("collections", r"[A-Z]\w*"): 9,  # they live in collections.abc now
+    ("inspect", "getargspec|formatargspec"): 10,
+    ("asyncio", "coroutine"): 10,
+    ("configparser", "SafeConfigParser"): 11,
+    ("pkgutil", "ImpImporter|ImpLoader"): 11,
+    ("locale", "format"): 11,
+    ("ssl", "wrap_socket"): 11,
+    ("ast", "Str|Num|Bytes|NameConstant|Ellipsis"): 13,
+    ("pkgutil", "find_loader|get_loader"): 13,
+}
+REMOVED_ERRORS = [
+    *((re.compile(rf"module '{module}' has no attribute '(?:{names})'|cannot import name '(?:{names})' from '{module}'"), last)
+      for (module, names), last in _REMOVED_NAMES.items()),
+    (re.compile(r"'\w*ConfigParser' object has no attribute 'readfp'"), 11),
+    (re.compile(r"There is no current event loop in thread 'MainThread'"), 13),  # it used to make one
+]
+OLD_SETUPTOOLS = "setuptools<81"  # the last ones with pkg_resources
+
+
+def _last_python(text: str) -> tuple[str, int] | None:
+    """(what the newer Python dropped, the last Python 3 minor that has it), if that's what this error is about."""
+    for module in reversed(re.findall(r"No module named '?(\w+)", text)):
+        if module in REMOVED_MODULES:
+            return f"`{module}`", REMOVED_MODULES[module]
+    for error, last in REMOVED_ERRORS:
+        if error.search(text):
+            return "something it uses", last
+    return None
+
+
 def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False) -> Failure:
     """Turn a failed start into a cause and a fix. Falls back to the server's own last line."""
     if re.search(r"EADDRINUSE|[Aa]ddress already in use", text):
@@ -686,6 +728,18 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
                        ["--python", "3.12"] if uvx and not own_python and not m else None)
     if "could not determine executable to run" in text:
         return Failure(BROKEN, "the npm package has no program to run", "check the package name and its README")
+    gone = _last_python(text)
+    if gone:
+        dropped, last = gone
+        return Failure(BROKEN, f"it needs an older Python: 3.{last + 1} removed {dropped}",
+                       (f'put `"--python", "3.{last}"` at the start of `args`' if uvx and not own_python else
+                        f"run it with Python 3.{last}") + ", and tell the maintainer",
+                       ["--python", f"3.{last}"] if uvx and not own_python else None)
+    if re.search(r"No module named '?pkg_resources\b", text):
+        return Failure(BROKEN, "it needs an older setuptools, which used to include `pkg_resources`",
+                       (f'add `"--with", "{OLD_SETUPTOOLS}"` to the start of `args`' if uvx else
+                        f"install `{OLD_SETUPTOOLS}` in the server's environment") + ", and tell the maintainer",
+                       ["--with", OLD_SETUPTOOLS] if uvx else None)
     m = re.search(r"No module named '?([\w.]+)", text)
     if m:
         return Failure(BROKEN, f"the Python package `{m[1]}` is missing",

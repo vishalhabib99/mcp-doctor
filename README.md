@@ -8,7 +8,7 @@ uvx mcp-server-lint@latest revive thefuck
 
 <p align="center"><img src="docs/revive.svg" width="940" alt="mcp-doctor revive runs thefuck, which crashes because distutils is missing, then finds that it starts on Python 3.11 and prints the uv tool install command"></p>
 
-[How it works, and what it won't do](#revive). It needs [uv](https://docs.astral.sh/uv).
+[How it works, and what it won't do](#revive), and [the commands for thefuck, pgcli, shell-gpt and more](https://vishalhabib99.github.io/mcp-doctor/python-tools/). It needs [uv](https://docs.astral.sh/uv).
 
 **Find the broken MCP servers in your AI apps, and repair them.** One command checks the servers in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex:
 
@@ -90,7 +90,7 @@ It reads the configs of Claude Code and its plugins, Claude Desktop, Cursor, VS 
 - **A cloned repo can't run code through it.** Servers in the current folder's own `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json` aren't started unless you add `--project`.
 - **Secrets stay out of the output:** `env` and header values, and text that looks like a key, are replaced with `[hidden]`. checkup contacts the servers in your configs, and asks PyPI for the latest version of the ones started with a plain `uvx NAME`. It doesn't ask if you use your own package index, so private names stay private. Starting a server with `npx` or `uvx` may download its package, as it does in your app.
 - **Not covered:** servers that come from account connectors or other apps' plugins, and the older SSE transport. It runs in your terminal, so a desktop app with a different `PATH` can still fail to find a program that checkup finds. Codex configs need Python 3.11 or newer.
-- **It can repair them.** `checkup --fix` handles the common version crashes of servers started with `uvx`: ones written for `mcp` 1.x, ones on an older `mcp` that breaks with `pydantic` 2.14, and ones that need another Python. It starts the server with the change first, shows you what it would add, and asks before it edits your config. The old file is kept. It leaves alone a server it can't get working, a Python version you chose, and copies that come from a plugin or extension.
+- **It can repair them.** `checkup --fix` handles the common version crashes of servers started with `uvx`: ones written for `mcp` 1.x, ones on an older `mcp` that breaks with `pydantic` 2.14, ones that need `pkg_resources` from an older `setuptools`, and ones that need another Python. It starts the server with the change first, shows you what it would add, and asks before it edits your config. The old file is kept. It leaves alone a server it can't get working, a Python version you chose, and copies that come from a plugin or extension.
 - **It notices what changed.** If a server lost tools or went back to an older version since your last checkup, you get a warning. To compare, it saves each working server's name, app, tool names and version in a file on your machine (`~/.local/state/mcp-doctor/checkup.json`, or `%LOCALAPPDATA%\mcp-doctor\checkup.json` on Windows). `--no-history` turns that off. Servers from `--config` files aren't saved.
 
 `checkup NAME` checks one server, `--json` is for scripts, and the exit code is 1 when something is broken.
