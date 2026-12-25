@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MCP server won't start? Common errors and how to fix them</title>
+  <meta name="description" content="What the most common MCP server start-up errors mean and how to fix each one, including No module named &#x27;mcp.server.fastmcp&#x27;, pydantic, Python version, npx and Docker errors.">
+  <meta property="og:title" content="MCP server won't start? Common errors and how to fix them">
+  <meta property="og:description" content="What the most common MCP server start-up errors mean and how to fix each one, including No module named &#x27;mcp.server.fastmcp&#x27;, pydantic, Python version, npx and Docker errors.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vishalhabib99.github.io/mcp-doctor/errors/">
+  <link rel="canonical" href="https://vishalhabib99.github.io/mcp-doctor/errors/">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="page-header">
+    <h1>MCP server won't start? Common errors and how to fix them</h1>
+    <p class="tagline">Your app often shows only "failed" or leaves the tools out. This page explains the error behind it.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>Find the error first</h2>
+      <p>This checks the MCP servers in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex, and says what's wrong with each one:</p>
+      <pre class="badge-snippet">uvx mcp-server-lint@latest checkup</pre>
+      <p>It starts each server but never calls a tool. Add <code>--fix</code> and it tries the repairs it knows, then asks before it edits your config. <a href="https://github.com/vishalhabib99/mcp-doctor#checkup">What it does and doesn't touch</a>.</p>
+      <ul>
+      <li><a href="#mcp-2">No module named 'mcp.server.fastmcp'</a></li>
+      <li><a href="#pydantic">cannot import name 'eval_type_backport' from 'pydantic'</a></li>
+      <li><a href="#python-version">No solution found: it needs a newer Python</a></li>
+      <li><a href="#old-version">uvx runs an old version of the server</a></li>
+      <li><a href="#uvx-from">An executable named X is not provided by package X</a></li>
+      <li><a href="#npx">npm error could not determine executable to run</a></li>
+      <li><a href="#docker">Cannot connect to the Docker daemon</a></li>
+      <li><a href="#port">Address already in use</a></li>
+      <li><a href="#distutils">No module named 'distutils'</a></li>
+      <li><a href="#pkg-resources">No module named 'pkg_resources'</a></li>
+      <li><a href="#future-imports">from __future__ imports must occur at the beginning of the file</a></li>
+      </ul>
+    </section>
+
+    <section id="mcp-2">
+      <h2>No module named 'mcp.server.fastmcp'</h2>
+      <pre class="badge-snippet">ModuleNotFoundError: No module named &#x27;mcp.server.fastmcp&#x27;
+ImportError: cannot import name &#x27;FastMCP&#x27; from &#x27;mcp.server&#x27;
+AttributeError: &#x27;Server&#x27; object has no attribute &#x27;list_tools&#x27;</pre>
+      <p><strong>Why:</strong> The server was written for version 1 of the <code>mcp</code> package and got version 2, which removed or renamed what it uses.</p>
+      <p><strong>Fix:</strong> Add the older version to the start of the server's <code>args</code>:</p>
+      <pre class="badge-snippet">&quot;command&quot;: &quot;uvx&quot;,
+&quot;args&quot;: [&quot;--with&quot;, &quot;mcp&lt;2&quot;, &quot;SERVER-NAME&quot;]</pre>
+      <p>If you maintain the server, pin <code>mcp&lt;2</code> or follow the <a href="https://github.com/modelcontextprotocol/python-sdk/blob/main/docs/migration.md">migration guide</a>. <code>FastMCP</code> is now called <code>MCPServer</code>.</p>
+    </section>
+    <section id="pydantic">
+      <h2>cannot import name 'eval_type_backport' from 'pydantic'</h2>
+      <pre class="badge-snippet">ImportError: cannot import name &#x27;eval_type_backport&#x27; from &#x27;pydantic._internal._typing_extra&#x27;</pre>
+      <p><strong>Why:</strong> The server uses an older <code>mcp</code> that doesn't work with pydantic 2.14.</p>
+      <p><strong>Fix:</strong> Add an older pydantic to the start of <code>args</code>:</p>
+      <pre class="badge-snippet">&quot;command&quot;: &quot;uvx&quot;,
+&quot;args&quot;: [&quot;--with&quot;, &quot;pydantic&lt;2.14&quot;, &quot;SERVER-NAME&quot;]</pre>
+      <p>If you maintain the server, allow a newer <code>mcp</code>.</p>
+    </section>
+    <section id="python-version">
+      <h2>No solution found: it needs a newer Python</h2>
+      <pre class="badge-snippet">No solution found when resolving tool dependencies
+the current Python version (3.11) does not satisfy Python&gt;=3.12</pre>
+      <p><strong>Why:</strong> The server needs a newer Python than the one <code>uvx</code> picked.</p>
+      <p><strong>Fix:</strong> Name the version in <code>args</code>; <code>uvx</code> downloads it if you don't have it:</p>
+      <pre class="badge-snippet">&quot;command&quot;: &quot;uvx&quot;,
+&quot;args&quot;: [&quot;--python&quot;, &quot;3.13&quot;, &quot;SERVER-NAME&quot;]</pre>
+    </section>
+    <section id="old-version">
+      <h2>uvx runs an old version of the server</h2>
+      <p><strong>Why:</strong> Nothing crashes, but tools are missing. When the newest release needs a newer Python, <code>uvx</code> installs an older release without telling you.</p>
+      <p><strong>Fix:</strong> Ask for a newer Python:</p>
+      <pre class="badge-snippet">&quot;command&quot;: &quot;uvx&quot;,
+&quot;args&quot;: [&quot;--python&quot;, &quot;3.13&quot;, &quot;SERVER-NAME&quot;]</pre>
+      <p><a href="https://dev.to/vishalhabib99/uvx-gave-me-a-server-with-30-tools-the-current-one-has-77-f8k">One real server had 30 tools instead of 77</a> because of this.</p>
+    </section>
+    <section id="uvx-from">
+      <h2>An executable named X is not provided by package X</h2>
+      <pre class="badge-snippet">Use `uvx --from PACKAGE COMMAND` instead</pre>
+      <p><strong>Why:</strong> The package's command has a different name from the package.</p>
+      <p><strong>Fix:</strong> Give both names:</p>
+      <pre class="badge-snippet">&quot;command&quot;: &quot;uvx&quot;,
+&quot;args&quot;: [&quot;--from&quot;, &quot;PACKAGE&quot;, &quot;COMMAND&quot;]</pre>
+    </section>
+    <section id="npx">
+      <h2>npm error could not determine executable to run</h2>
+      <pre class="badge-snippet">npm error could not determine executable to run
+npm error code E404</pre>
+      <p><strong>Why:</strong> Either the npm package has no command to run, or no package has that name.</p>
+      <p><strong>Fix:</strong> Compare the name in <code>args</code> with the one in the server's README. A missing <code>@owner/</code> at the start is easy to overlook.</p>
+    </section>
+    <section id="docker">
+      <h2>Cannot connect to the Docker daemon</h2>
+      <pre class="badge-snippet">Cannot connect to the Docker daemon. Is the docker daemon running?</pre>
+      <p><strong>Why:</strong> The server runs in Docker, and Docker isn't running.</p>
+      <p><strong>Fix:</strong> Start Docker, then restart your app.</p>
+    </section>
+    <section id="port">
+      <h2>Address already in use</h2>
+      <pre class="badge-snippet">EADDRINUSE: address already in use
+OSError: [Errno 48] Address already in use</pre>
+      <p><strong>Why:</strong> Another program has the server's port. Often it's a copy of the same server that your app already started.</p>
+      <p><strong>Fix:</strong> Close the other copy, or give the server a different port.</p>
+    </section>
+    <section id="distutils">
+      <h2>No module named 'distutils'</h2>
+      <pre class="badge-snippet">ModuleNotFoundError: No module named &#x27;distutils&#x27;</pre>
+      <p><strong>Why:</strong> Python 3.12 removed <code>distutils</code>, and the tool still needs it. This breaks many older Python command-line tools, not only MCP servers.</p>
+      <p><strong>Fix:</strong> Run it on Python 3.11:</p>
+      <pre class="badge-snippet">uvx --python 3.11 TOOL-NAME</pre>
+      <p><code>uvx mcp-server-lint@latest revive TOOL-NAME</code> looks for a combination that works. <a href="https://github.com/vishalhabib99/mcp-doctor#revive">How revive works</a>.</p>
+    </section>
+
+    <section id="pkg-resources">
+      <h2>No module named 'pkg_resources'</h2>
+      <pre class="badge-snippet">ModuleNotFoundError: No module named 'pkg_resources'</pre>
+      <p><strong>Why:</strong> The tool needs an older <code>setuptools</code>, which used to include <code>pkg_resources</code>.</p>
+      <p><strong>Fix:</strong> Add that older version:</p>
+      <pre class="badge-snippet">uvx --with 'setuptools&lt;81' TOOL-NAME</pre>
+    </section>
+
+    <section id="future-imports">
+      <h2>from __future__ imports must occur at the beginning of the file</h2>
+      <pre class="badge-snippet">SyntaxError: from __future__ imports must occur at the beginning of the file</pre>
+      <p><strong>Why:</strong> If the tool only fails through <code>uvx</code>, the tool itself may be fine. <code>uvx</code> puts a line in front of some scripts, and this import has to come first. The <code>ranger</code> file manager is one example.</p>
+      <p><strong>Fix:</strong> Install it instead of running it with <code>uvx</code>:</p>
+      <pre class="badge-snippet">uv tool install TOOL-NAME</pre>
+    </section>
+
+    <section>
+      <h2>Your error isn't here?</h2>
+      <p><a href="https://github.com/vishalhabib99/mcp-doctor/issues/new?template=bug.yml">Send it to mcp-doctor</a>, with keys and private paths removed.</p>
+    </section>
+  </main>
+
+  <footer class="page-footer">
+    <p><a href="../">mcp-doctor</a> · <a href="../fresh-installs/">Which servers fail today</a> · <a href="../check/">Check a server's code</a> · <a href="https://github.com/vishalhabib99/mcp-doctor">GitHub</a></p>
+  </footer>
+</body>
+</html>

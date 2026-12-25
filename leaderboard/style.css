@@ -167,3 +167,5 @@ tbody tr:last-child td { border-bottom: none; }
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+.page-header .badge-snippet { max-width: 640px; margin: 16px auto; }
