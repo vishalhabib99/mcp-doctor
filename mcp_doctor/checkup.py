@@ -204,6 +204,14 @@ def _str_map(value) -> dict[str, str]:
     return {str(k): str(v) for k, v in value.items() if v is not None}
 
 
+def _flat_cline(raw: dict) -> dict:
+    """`cline mcp add` nests the command or url under `transport`. A remote entry that
+    names no type is SSE in Cline, and older entries say `transportType`."""
+    if isinstance(raw.get("transport"), dict):
+        raw = {**raw, **raw["transport"]}
+    return {**raw, "type": raw.get("type") or raw.get("transportType") or "sse"}
+
+
 def _parse_server(name: str, app: str, raw, cwd: str | None, given: dict | None = None) -> Server:
     """`given` holds the variables a plugin's servers get from Claude Code."""
     def expand(value: str, own: dict | None = None) -> str:
@@ -213,6 +221,8 @@ def _parse_server(name: str, app: str, raw, cwd: str | None, given: dict | None 
     if not isinstance(raw, dict):
         server.skip = "its config entry isn't an object"
         return server
+    if app == "Cline":
+        raw = _flat_cline(raw)
     if raw.get("disabled") is True or raw.get("enabled") is False:
         server.skip = "turned off in the config"
         return server
@@ -233,7 +243,7 @@ def _parse_server(name: str, app: str, raw, cwd: str | None, given: dict | None 
             if raw.get("bearer_token_env_var"):
                 headers["Authorization"] = "Bearer ${" + str(raw["bearer_token_env_var"]) + "}"
             server.headers = {k: expand(v) for k, v in headers.items()}
-            server.sse = raw.get("type") == "sse" or (app == "Cline" and "type" not in raw)
+            server.sse = raw.get("type") == "sse"
         else:
             server.skip = "its config entry has no command or url"
     except _Unset as e:
