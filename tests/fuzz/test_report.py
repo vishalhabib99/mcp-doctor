@@ -232,9 +232,11 @@ def test_fixture_slow_tool_is_flagged_end_to_end(fixture_report):
     # (so it's a graceful "ok", not a timeout) but a clear relative outlier
     # against this fixture's other near-instant tools.
     report = build_report(fixture_report)
-    slow_names = {f.name for f in report.latency.slow_tools}
-    assert "slow_but_fine" in slow_names
-    assert "well_behaved" not in slow_names
+    # A busy machine can make a near-instant tool look slow too, so this checks
+    # which one is slowest. That a fast tool isn't flagged is covered above with
+    # fixed durations.
+    slowest = max(report.latency.slow_tools, key=lambda f: f.duration_ms)
+    assert slowest.name == "slow_but_fine" and slowest.duration_ms >= 1200
 
 
 def test_fixture_bloated_tool_is_flagged_end_to_end(fixture_report):
