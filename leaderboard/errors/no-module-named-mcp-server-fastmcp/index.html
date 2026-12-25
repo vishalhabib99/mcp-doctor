@@ -31,8 +31,8 @@
     </section>
     <section id="causes">
       <h2>Which cause is yours?</h2>
-      <p>The end of the error tells you. First see which version you have, if any:</p>
-      <pre class="badge-snippet">pip show mcp</pre>
+      <p>The error's wording is the first clue. <strong>If an app starts the server with <code>uvx</code></strong>, it's almost always cause 1: <code>uvx</code> keeps its own copy of <code>mcp</code>, so <code>pip</code> can't see it. <strong>For your own code</strong>, check the version with the same Python that runs it:</p>
+      <pre class="badge-snippet">python -m pip show mcp</pre>
     </section>
     <section id="mcp-2">
       <h2>1. You have mcp 2</h2>
@@ -45,7 +45,7 @@
     <section id="old-mcp">
       <h2>2. Your mcp is older than 1.2</h2>
       <pre class="badge-snippet">ModuleNotFoundError: No module named &#x27;mcp.server.fastmcp&#x27;</pre>
-      <p><strong>Why:</strong> <code>FastMCP</code> was added to the package in version 1.2.0. Early 2.x versions show this same short error, so check your version with <code>pip show mcp</code>.</p>
+      <p><strong>Why:</strong> <code>FastMCP</code> was added to the package in version 1.2.0. Early 2.x versions show this same short error, so check the version first, as above.</p>
       <p><strong>Fix:</strong></p>
       <pre class="badge-snippet">pip install --upgrade &quot;mcp&gt;=1.2,&lt;2&quot;</pre>
     </section>
