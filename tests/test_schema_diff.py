@@ -1,12 +1,17 @@
+import json
 from pathlib import Path
 from textwrap import dedent
 
+import pytest
+
 from mcp_doctor.analyzer import analyze_repo
+from mcp_doctor.report import render_json
 from mcp_doctor.schema_diff import compute_schema_diff
 
 
 def write(tmp_path: Path, name: str, content: str) -> Path:
     p = tmp_path / name
+    p.parent.mkdir(exist_ok=True)
     p.write_text(dedent(content), encoding="utf-8")
     return p
 
@@ -342,3 +347,101 @@ def test_baseline_from_before_ts_go_tracking_is_not_compared(tmp_path):
                                         '{ q: z.string().describe("query") } }, async () => ({ content: [] }));\n')
     legacy = {"tools": [{"name": "search", "file": "server.ts", "param_names": [], "required_param_names": []}]}
     assert compute_schema_diff(legacy, analyze_repo(tmp_path).tools) == []
+
+
+def _types_diff(tmp_path, baseline_type, current_type):
+    """Both sides go through the analyzer and the saved --json report."""
+    reports = []
+    for folder, annotation in (("old", baseline_type), ("new", current_type)):
+        write(tmp_path, f"{folder}/server.py", f"""
+            import typing
+            from typing import Annotated, Any, Dict, List, Literal, Optional, Union
+            from mcp.server.fastmcp import FastMCP
+            mcp = FastMCP("x")
+
+            @mcp.tool()
+            def get_item(value: {annotation}) -> str:
+                \"\"\"Gets an item.\"\"\"
+                return ""
+            """)
+        reports.append(analyze_repo(tmp_path / folder))
+    return compute_schema_diff(json.loads(render_json(reports[0])), reports[1].tools)
+
+
+@pytest.mark.parametrize("old, new", [
+    ("int", "str"),
+    ("str", "int"),
+    ("float", "int"),
+    ("int | None", "int"),
+    ("Optional[str]", "Optional[int]"),
+    ("Union[int, str]", "int"),
+    ("list[int]", "list[str]"),
+    ("list[int]", "int"),
+    ("Dict[str, int]", "dict[str, str]"),
+    ("Annotated[int, 'the id']", "Annotated[str, 'the id']"),
+    ("Literal['a', 'b']", "int"),
+    ("'int'", "str"),
+])
+def test_changed_type_is_flagged(tmp_path, old, new):
+    [change] = _types_diff(tmp_path, old, new)
+    assert (change.tool, change.change, change.severity) == ("get_item", "param_type_changed", "error")
+    assert "'value'" in change.detail
+
+
+@pytest.mark.parametrize("old, new", [
+    # Wider, or the same type written differently.
+    ("int", "int | None"),
+    ("int", "Union[str, int]"),
+    ("int", "float"),
+    ("int", "Any"),
+    ("list[int]", "list[int | None]"),
+    ("Literal['a']", "str"),
+    ("Optional[int]", "None | int"),
+    ("List[str]", "list[str]"),
+    ("typing.Optional[int]", "'int | None'"),
+    ("Annotated[int, 'the id']", "int"),
+    # Can't be told from the source alone.
+    ("int", "ItemId"),
+    ("ItemId", "str"),
+    ("list[ItemId]", "list[str]"),
+    ("str", "Literal['a', 'b']"),
+    ("list", "list[int]"),
+])
+def test_wider_or_unresolved_type_is_not_flagged(tmp_path, old, new):
+    assert _types_diff(tmp_path, old, new) == []
+
+
+def test_untyped_parameter_and_old_baseline_have_no_type_change(tmp_path):
+    write(tmp_path, "server.py", """
+        from mcp.server.fastmcp import FastMCP
+        mcp = FastMCP("x")
+
+        @mcp.tool()
+        def get_item(item_id: str, region) -> str:
+            \"\"\"Gets an item.\"\"\"
+            return item_id
+        """)
+    report = analyze_repo(tmp_path)
+    tool = {"name": "get_item", "param_names": ["item_id", "region"], "required_param_names": ["item_id", "region"]}
+    assert compute_schema_diff(_baseline([tool]), report.tools) == []
+    assert compute_schema_diff(_baseline([{**tool, "param_types": {"region": "int"}}]), report.tools) == []
+
+
+def test_types_are_compared_between_a_raw_schema_and_a_signature(tmp_path):
+    write(tmp_path, "server.py", """
+        from mcp.types import Tool
+
+        TOOLS = [Tool(name="get_item", description="Gets an item.", inputSchema={
+            "type": "object",
+            "properties": {"item_id": {"type": "integer"}, "tag": {"type": ["string", "null"]}, "mode": {"enum": ["a"]}},
+            "required": ["item_id"],
+        })]
+        """)
+    report = analyze_repo(tmp_path)
+    baseline = _baseline([{
+        "name": "get_item", "param_names": ["item_id", "tag", "mode"], "required_param_names": ["item_id"],
+        "param_types": {"item_id": "str", "tag": "str", "mode": "int"},
+    }])
+    [change] = compute_schema_diff(baseline, report.tools)
+    assert change.change == "param_type_changed"
+    assert "'item_id' was `str` in the baseline and is `int` now" in change.detail

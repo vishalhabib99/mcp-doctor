@@ -173,6 +173,9 @@ class ToolFinding:
     # and schema_diff.py then skips its parameter checks rather than read
     # "unknown" as "no parameters".
     params_tracked: bool = True
+    # The declared type of each parameter that has one, as a Python annotation.
+    # Python only for now. schema_diff.py compares it between two runs.
+    param_types: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -365,6 +368,24 @@ def _annotated_elts_have_description(
         if isinstance(e, ast.Name) and alias_registry.get(e.id):
             return True
     return False
+
+
+_JSON_SCHEMA_TYPES = {
+    "string": "str", "integer": "int", "number": "float", "boolean": "bool",
+    "array": "list", "object": "dict", "null": "None",
+}
+
+
+def _json_schema_type(prop: ast.expr | None) -> str | None:
+    """The literal `"type"` of a JSON Schema property, as a Python annotation."""
+    if not isinstance(prop, ast.Dict):
+        return None
+    for k, v in zip(prop.keys, prop.values):
+        if isinstance(k, ast.Constant) and k.value == "type":
+            names = v.elts if isinstance(v, ast.List) else [v]
+            types = [_JSON_SCHEMA_TYPES.get(n.value) if isinstance(n, ast.Constant) else None for n in names]
+            return " | ".join(types) if types and all(types) else None
+    return None
 
 
 def _annotation_base_name(annotation: ast.expr | None) -> str | None:
@@ -1178,6 +1199,7 @@ def _analyze_function_as_tool(
         description_text=description,
         param_names=[a.arg for a in args],
         required_param_names=[a.arg for a in args if a not in defaults_by_arg],
+        param_types={a.arg: ast.unparse(a.annotation) for a in args if a.annotation is not None},
     )
 
     if not finding.has_description:
@@ -2447,6 +2469,7 @@ def _find_lowlevel_tools(tree: ast.Module, file: str) -> list[ToolFinding]:
         typed_param_count = 0
         param_names: list[str] = []
         required_param_names: list[str] = []
+        param_types: dict[str, str] = {}
         if schema_kw is not None and isinstance(schema_kw.value, ast.Dict):
             for k, v in zip(schema_kw.value.keys, schema_kw.value.values):
                 if isinstance(k, ast.Constant) and k.value == "required" and isinstance(v, ast.List):
@@ -2467,6 +2490,8 @@ def _find_lowlevel_tools(tree: ast.Module, file: str) -> list[ToolFinding]:
                             param_count += 1
                             if isinstance(spk, ast.Constant) and isinstance(spk.value, str):
                                 param_names.append(spk.value)
+                                if json_type := _json_schema_type(spv):
+                                    param_types[spk.value] = json_type
                             if isinstance(spv, ast.Dict) and _property_has_desc(spv):
                                 typed_param_count += 1
                         continue
@@ -2474,6 +2499,9 @@ def _find_lowlevel_tools(tree: ast.Module, file: str) -> list[ToolFinding]:
                     if isinstance(pk, ast.Constant) and isinstance(pk.value, str):
                         param_names.append(pk.value)
                     resolved = _resolve_property_dict(pv, property_builders)
+                    if isinstance(pk, ast.Constant) and isinstance(pk.value, str):
+                        if json_type := _json_schema_type(resolved):
+                            param_types[pk.value] = json_type
                     if resolved is not None and _property_has_desc(resolved):
                         typed_param_count += 1
 
@@ -2503,6 +2531,7 @@ def _find_lowlevel_tools(tree: ast.Module, file: str) -> list[ToolFinding]:
             param_names=param_names,
             required_param_names=required_param_names,
             param_names_complete=param_names_complete,
+            param_types=param_types,
         )
         if not finding.has_description:
             finding.issues.append(ToolIssue(
