@@ -45,6 +45,7 @@ mcp-doctor checkup --list          # the MCP servers in your apps; starts nothin
 | Reading Go servers | `mcp_doctor/go_analyzer.py` | `tests/test_go_analyzer.py` |
 | Reading Rust servers | `mcp_doctor/rs_analyzer.py` | `tests/test_rs_analyzer.py` |
 | `--fix` | `mcp_doctor/fix.py` | `tests/test_fix.py` |
+| `--sarif` | `mcp_doctor/sarif.py` | `tests/test_sarif.py` |
 | `--diff-against` | `mcp_doctor/schema_diff.py` | `tests/test_schema_diff.py` |
 | `fuzz` | `mcp_doctor/fuzz/` | `tests/fuzz/` |
 | `guard` | `mcp_doctor/guard.py`, `mcp_doctor/guard_hook.py` | `tests/test_guard.py`, `tests/test_guard_hook.py` |
