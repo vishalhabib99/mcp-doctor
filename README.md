@@ -10,7 +10,7 @@ uvx mcp-server-lint@latest revive thefuck
 
 [How it works, and what it won't do](#revive), and [the commands for thefuck, pgcli, shell-gpt and more](https://vishalhabib99.github.io/mcp-doctor/python-tools/). It needs [uv](https://docs.astral.sh/uv).
 
-**Find the broken MCP servers in your AI apps, and repair them.** One command checks the servers in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex:
+**Find the broken MCP servers in your AI apps, and repair them.** One command checks the servers in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Kiro, Gemini CLI and Codex:
 
 ```bash
 uvx mcp-server-lint@latest checkup --fix
@@ -84,7 +84,7 @@ An agent is only as reliable as the tools it calls, and most MCP servers ship un
 uvx mcp-server-lint checkup      # or, once installed: mcp-doctor checkup
 ```
 
-It reads the configs of Claude Code and its plugins, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI and Codex, starts each server the way the app does, and lists its tools. For each one you get what's broken, the fix, how long it took to start, and roughly how many tokens its tool definitions cost. It also tells you when `uvx` quietly gave you an old release because the latest one needs a newer Python.
+It reads the configs of Claude Code and its plugins, Claude Desktop, Cursor, VS Code, Windsurf, Kiro, Gemini CLI and Codex, starts each server the way the app does, and lists its tools. For each one you get what's broken, the fix, how long it took to start, and roughly how many tokens its tool definitions cost. It also tells you when `uvx` quietly gave you an old release because the latest one needs a newer Python.
 
 - **It never calls a tool.** It does start your servers, which is what your app does every time it opens. `--list` shows what it found and starts nothing.
 - **A cloned repo can't run code through it.** Servers in the current folder's own `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json` aren't started unless you add `--project`.

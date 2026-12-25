@@ -109,6 +109,7 @@ def user_configs(home: Path) -> list[tuple[str, Path]]:
         ("Cursor", home / ".cursor" / "mcp.json"),
         ("VS Code", app_data / "Code" / "User" / "mcp.json"),
         ("Windsurf", home / ".codeium" / "windsurf" / "mcp_config.json"),
+        ("Kiro", home / ".kiro" / "settings" / "mcp.json"),
         ("Gemini CLI", home / ".gemini" / "settings.json"),
         ("Codex", Path(os.environ.get("CODEX_HOME") or home / ".codex") / "config.toml"),
     ]
@@ -1273,7 +1274,7 @@ def to_dict(results: list[Result]) -> list[dict]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="mcp-doctor checkup",
-        description="Check the MCP servers installed in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, "
+        description="Check the MCP servers installed in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Kiro, "
         "Gemini CLI and Codex, in Claude Code plugins, and in Claude Desktop extensions. Starts each one the way the app does, lists its tools, and says what's broken and "
         "how to fix it. Never calls a tool. Exits 1 if a server is broken.",
     )
