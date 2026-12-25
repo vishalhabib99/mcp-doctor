@@ -268,7 +268,10 @@ _UNSAFE_DESERIALIZATION_PATTERNS = [
     re.compile(r"\b(pickle\.Unpickler)\s*\("),
 ]
 _YAML_LOAD = re.compile(r"\byaml\.load\s*\(")
-_YAML_SAFE_LOADER = re.compile(r"Loader\s*=\s*yaml\.SafeLoader")
+_YAML_SAFE_LOADER = re.compile(
+    r"Loader\s*=\s*yaml\.(?:C?SafeLoader)\b"
+    r"|yaml\.load\s*\([^)]*,\s*yaml\.C?SafeLoader\b"
+)
 
 
 def scan_unsafe_deserialization(py_files: list[Path], root: Path | None = None) -> list[RepoIssue]:
@@ -297,7 +300,7 @@ def scan_unsafe_deserialization(py_files: list[Path], root: Path | None = None) 
             elif _YAML_LOAD.search(line) and not _YAML_SAFE_LOADER.search(line):
                 issues.append(RepoIssue(
                     "unsafe_deserialization",
-                    f"{f.name}:{i} calls yaml.load() without Loader=yaml.SafeLoader — the default "
+                    f"{f.name}:{i} calls yaml.load() without yaml.SafeLoader or yaml.CSafeLoader — the default "
                     "loader can construct arbitrary Python objects from the YAML content.",
                     "error", "security", file=_rel(f, root), line=i,
                 ))
