@@ -410,6 +410,22 @@ def test_a_servers_own_missing_attribute_is_not_blamed_on_mcp():
     f = checkup.explain_stderr("AttributeError: 'Server' object has no attribute 'my_method'",
                                checkup.Server("s", [], command="uvx"), "it exits before answering")
     assert "mcp 1.x" not in f.problem and "my_method" in f.problem
+    assert "migration" not in f.fix
+
+
+@pytest.mark.parametrize("stderr, anchor", [
+    ("ModuleNotFoundError: No module named 'mcp.server.fastmcp'", "#fastmcp-renamed-to-mcpserver"),
+    ("ImportError: cannot import name 'FastMCP' from 'mcp'", "#fastmcp-renamed-to-mcpserver"),
+    ("AttributeError: 'Server' object has no attribute 'list_tools'",
+     "#lowlevel-server-decorator-based-handlers-replaced-with-constructor-on_-params"),
+    ("AttributeError: 'Server' object has no attribute 'list_resources'",
+     "#lowlevel-server-decorator-based-handlers-replaced-with-constructor-on_-params"),
+])
+def test_mcp_2x_crash_links_the_matching_migration_section(stderr, anchor):
+    f = checkup.explain_stderr(stderr, checkup.Server("s", [], command="uvx"), "it exits before answering")
+    assert checkup.MCP2_MIGRATION_URL + anchor in f.fix
+    other = "#lowlevel-server-" if anchor == "#fastmcp-renamed-to-mcpserver" else "#fastmcp-renamed"
+    assert other not in f.fix
 
 
 @pytest.mark.parametrize("module", ["fastmcp", "fastmcp.tools.tool_manager", "fastmcp.server.tasks", "fastmcp.server.sampling", "fastmcp.mine", "my.fastmcp_tools"])

@@ -691,10 +691,11 @@ def _last_python(text: str) -> tuple[str, int] | None:
 
 # What a server written for mcp 1.x says when it gets mcp 2.x.
 MCP2_CRASH = re.compile(
-    r"No module named '?mcp\.server\.fastmcp|cannot import name 'FastMCP' from 'mcp"
+    r"(No module named '?mcp\.server\.fastmcp|cannot import name 'FastMCP' from 'mcp)"
     r"|AttributeError: 'Server' object has no attribute '(?:(?:list|call)_tools?|(?:list|get)_prompts?"
     r"|list_resource_templates|(?:list|read|subscribe|unsubscribe)_resources?|set_logging_level"
     r"|progress_notification|completion)'")
+MCP2_MIGRATION_URL = "https://py.sdk.modelcontextprotocol.io/v2/migration/"
 # Modules that fastmcp has from 2.1 to 3.4 but not in 4 (compared 2026-12-24). Newer ones, like
 # server.tasks from 2.14, are left out: they are also missing when fastmcp is too old.
 FASTMCP4_CRASH = re.compile(
@@ -710,12 +711,16 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
     uvx = os.path.basename(server.command or "") in ("uvx", "uvx.exe")
     # A Python the user picked is theirs to change.
     own_python = uvx and _picks_python(server.args)
-    if MCP2_CRASH.search(text):
+    mcp2 = MCP2_CRASH.search(text)
+    if mcp2:
         if uvx:
             fix = 'add `"--with", "mcp<2"` to the start of `args`, and tell the maintainer'
         else:
             fix = "install `mcp<2` in the server's environment, and tell the maintainer"
-        return Failure(BROKEN, "it was written for mcp 1.x but got mcp 2.x, so it crashes on start", fix,
+        anchor = ("fastmcp-renamed-to-mcpserver" if mcp2[1] else
+                  "lowlevel-server-decorator-based-handlers-replaced-with-constructor-on_-params")
+        return Failure(BROKEN, "it was written for mcp 1.x but got mcp 2.x, so it crashes on start",
+                       f"{fix}: {MCP2_MIGRATION_URL}#{anchor}",
                        ["--with", "mcp<2"] if uvx else None)
     if FASTMCP4_CRASH.search(text):
         if uvx:
