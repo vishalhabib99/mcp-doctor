@@ -3,6 +3,8 @@ import sys
 from pathlib import Path
 from textwrap import dedent
 
+import pytest
+
 from mcp_doctor.analyzer import analyze_repo
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -2077,7 +2079,10 @@ def test_readme_named_directory_does_not_crash(tmp_path):
 
 def test_broken_symlink_py_file_does_not_crash(tmp_path):
     # jiangyi01/SpatialOmicsLab has a .py symlink whose target isn't in the repo.
-    (tmp_path / "gone.py").symlink_to(tmp_path / "missing" / "gone.py")
+    try:
+        (tmp_path / "gone.py").symlink_to(tmp_path / "missing" / "gone.py")
+    except OSError:
+        pytest.skip("can't create a symlink here (Windows needs Developer Mode or an administrator)")
     write(tmp_path, "server.py", """
         from fastmcp import FastMCP
         mcp = FastMCP("x")
