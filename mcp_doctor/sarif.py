@@ -170,7 +170,7 @@ def render_sarif(report: Report, root: Path, version: str) -> str:
             "message": {"text": message},
             "locations": [{
                 "physicalLocation": {
-                    "artifactLocation": {"uri": quote(prefix + file), "uriBaseId": "%SRCROOT%"},
+                    "artifactLocation": {"uri": quote(prefix + file)},
                     "region": {"startLine": max(line, 1)},
                 },
             }],
