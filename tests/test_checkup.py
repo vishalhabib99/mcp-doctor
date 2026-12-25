@@ -988,6 +988,16 @@ def test_a_script_that_cannot_run_says_what_it_needs(capsys, tmp_path, first_lin
     ("env: python: No such file or directory", "`python3` as `command`"),
     ("env: 'python3\\r': No such file or directory", "LF"),
     ("env: python3\\r: No such file or directory", "LF"),
+    ("/usr/bin/env: 'python3'$'\\r': No such file or directory\n"
+     "/usr/bin/env: use -[v]S to pass options in shebang lines", "LF"),
 ])
 def test_env_messages_from_macos_and_linux(line, needs):
     assert needs in checkup.explain_stderr(line, checkup.Server("s", [], command="npx"), "it exits before answering").fix
+
+
+@pytest.mark.skipif(os.name != "nt", reason="chmod is the right advice elsewhere")
+def test_windows_is_never_told_to_chmod(capsys, tmp_path):
+    script = tmp_path / "server"
+    script.write_text("x")
+    _, got, _ = run(capsys, {"s": {"command": str(script)}}, tmp_path)
+    assert got["s"]["status"] == "broken" and "chmod" not in str(got["s"]["problems"])

@@ -567,7 +567,7 @@ class StdioLink:
             program = shutil.which(os.path.join(server.cwd, server.command))
         if program is None:
             path = os.path.join(server.cwd or "", server.command)
-            if os.path.dirname(server.command) and os.path.isfile(path):
+            if os.name != "nt" and os.path.dirname(server.command) and os.path.isfile(path):
                 raise Failure(BROKEN, f"`{server.command}` is there, but isn't allowed to run",
                               f"run `chmod +x {shlex.quote(path)}`")
             raise Failure(BROKEN, f"`{server.command}` isn't installed, or isn't on PATH", _install_hint(server.command))
@@ -847,7 +847,7 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
         return Failure(BROKEN, "the npm package in the config doesn't exist", "check the package name for a typo or a rename")
     if re.search(r"Cannot connect to the Docker daemon|docker daemon is not running", text):
         return Failure(BROKEN, "Docker isn't running", "start Docker")
-    m = re.search(r"^(?:/usr/bin/)?env: ['\u2018]?([^\s:'\u2019\\]+)(\\r|\r)?['\u2019]?: No such file or directory", text, re.M)
+    m = re.search(r"^(?:/usr/bin/)?env: ['\u2018]?([^\s:'\u2019\\]+)(['\u2019]?(?:\$')?(?:\\r|\r))?['\u2019]?: No such file or directory", text, re.M)
     if m:
         return _needs_program(m[1] + ("\r" if m[2] else ""), server)
     m = re.search(r"^KeyError: '([A-Za-z_]\w*)'\s*\Z", text, re.M)
