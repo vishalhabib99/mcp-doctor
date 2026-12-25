@@ -19,6 +19,19 @@ When a server fails to start, its tools can just be missing, and your agent may 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-mcp--doctor-blue?logo=github)](https://github.com/marketplace/actions/mcp-doctor)
 
+## Bugs it found in projects you may know
+
+mcp-doctor flagged each of these, and the maintainers merged the fix:
+
+| Project | What broke | Fix |
+|---|---|---|
+| Google [mcp-security](https://github.com/google/mcp-security) | 7 threat-intelligence tool arguments rejected the default value their own schema advertises | [#323](https://github.com/google/mcp-security/pull/323) |
+| Microsoft [AutoGenesis](https://github.com/microsoft/AutoGenesis) | A tool rejected its own default, and screenshot logs went into the MCP message stream | [#33](https://github.com/microsoft/AutoGenesis/pull/33) |
+| IBM [AssetOpsBench](https://github.com/ibm-foundation/AssetOpsBench) | None of its 6 MCP servers could start after the README's own install command | [#666](https://github.com/ibm-foundation/AssetOpsBench/pull/666) |
+| [telegram-mcp](https://github.com/chigwell/telegram-mcp) | 111 tools failed when an agent filled in every optional argument | [#266](https://github.com/chigwell/telegram-mcp/pull/266) |
+| [google_workspace_mcp](https://github.com/taylorwilsdon/google_workspace_mcp) | The same failure on 50 arguments of its Google Docs tools | [#1230](https://github.com/taylorwilsdon/google_workspace_mcp/pull/1230) |
+| [davinci-resolve-mcp](https://github.com/samuelgursky/davinci-resolve-mcp) | The same failure on 9 video-editing tools | [#274](https://github.com/samuelgursky/davinci-resolve-mcp/pull/274) |
+
 ## Building an MCP server or an agent?
 
 **Evals and guardrails for AI agents and the MCP tools they call.** Lint, fuzz and guard a server to catch what breaks the agent: in the code, before release, and on every live call.
