@@ -445,3 +445,41 @@ def test_types_are_compared_between_a_raw_schema_and_a_signature(tmp_path):
     [change] = compute_schema_diff(baseline, report.tools)
     assert change.change == "param_type_changed"
     assert "'item_id' was `str` in the baseline and is `int` now" in change.detail
+
+
+def test_diff_against_help_names_every_language_it_compares(capsys):
+    from mcp_doctor.cli import main
+
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    text = " ".join(capsys.readouterr().out.split())
+    assert "Python tools only" not in text
+    option_help = text.split("Compare this run's tool signatures")[1].split("--fail-on-breaking-change")[0]
+    for language in ("Python", "TypeScript", "Go", "Rust"):
+        assert language in option_help
+
+
+def test_removed_parameter_is_flagged_for_a_rust_tool(tmp_path):
+    pytest.importorskip("tree_sitter_rust")
+    write(tmp_path, "Cargo.toml", '[package]\nname = "srv"\n\n[dependencies]\nrmcp = "0.8"\n')
+    write(tmp_path, "src/main.rs", """
+        #[derive(Deserialize, JsonSchema)]
+        pub struct SumRequest {
+            pub a: i32,
+            pub b: i32,
+        }
+
+        #[tool_router]
+        impl Calculator {
+            #[tool(description = "Add two numbers")]
+            async fn add(&self, Parameters(r): Parameters<SumRequest>) -> String { String::new() }
+        }
+        """)
+    baseline = _baseline([
+        {"name": "add", "param_names": ["a", "b", "c"], "required_param_names": ["a", "b", "c"],
+         "params_tracked": True},
+    ])
+    report = analyze_repo(tmp_path)
+    changes = compute_schema_diff(baseline, report.tools)
+    assert [c.change for c in changes] == ["param_removed"]
+    assert "'c'" in changes[0].detail or " c" in changes[0].detail
