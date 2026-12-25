@@ -179,7 +179,8 @@ def main(argv: list[str] | None = None) -> int:
         help="Compare this run's tool signatures against a previously saved --json report at "
         "PATH, flagging a removed tool, a removed parameter, or a parameter that's newly "
         "required — breaking changes an agent that already learned the old schema wouldn't "
-        "expect. Python tools only, for now.",
+        "expect. Works for Python, TypeScript, Go and Rust tools; parameter types are "
+        "compared for Python only.",
     )
     parser.add_argument(
         "--fail-on-breaking-change",
