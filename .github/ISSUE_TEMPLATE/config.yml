@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Want to contribute?
+    url: https://github.com/vishalhabib99/mcp-doctor/labels/good%20first%20issue
+    about: Small issues with the file to change and a way to check your work.
+  - name: Report a security problem privately
+    url: https://github.com/vishalhabib99/mcp-doctor/security/advisories/new
+    about: For a security problem in mcp-doctor itself.

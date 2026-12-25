@@ -1,0 +1,30 @@
+name: Something doesn't work
+description: A crash, a wrong checkup result, or a command that didn't do what it says.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: The command and its output
+      description: Remove tokens, keys and private paths first. This issue is public.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: mcp-doctor version
+      description: "`mcp-doctor --version`, or `uvx mcp-server-lint@latest --version`"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and Python version
+      placeholder: macOS 26, Python 3.13
