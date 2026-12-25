@@ -138,7 +138,7 @@ def test_configs_of_every_app_are_found_and_shared_servers_start_once(home, caps
             path.write_text(json.dumps({"mcpServers": {"shared": entry()}}))
     main(["checkup", "--list", "--json"])
     listed = {s["name"]: s["apps"] for s in json.loads(capsys.readouterr().out)}
-    assert listed["shared"] == ["Claude Code", "Claude Desktop", "Cursor", "VS Code", "Windsurf", "Gemini CLI", "Cline"]
+    assert listed["shared"] == ["Claude Code", "Claude Desktop", "Cursor", "VS Code", "Windsurf", "Kiro", "Gemini CLI", "Cline"]
     if sys.version_info >= (3, 11):
         assert listed["codex-one"] == ["Codex"]
 
