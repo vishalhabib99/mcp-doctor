@@ -390,6 +390,8 @@ def test_servers_behind_a_login_share_one_entry(web, capsys, tmp_path):
 @pytest.mark.parametrize("stderr, problem, fix", [
     ("Traceback\nAttributeError: 'Server' object has no attribute 'list_tools'", "written for mcp 1.x", "mcp<2"),
     ("AttributeError: 'Server' object has no attribute 'list_resources'", "written for mcp 1.x", "mcp<2"),
+    ("ModuleNotFoundError: No module named 'fastmcp.tools.tool'", "got fastmcp 4", "fastmcp<4"),
+    ("ModuleNotFoundError: No module named 'fastmcp.server.openapi.routing'", "got fastmcp 4", "fastmcp<4"),
     ("An executable named `a-b` is not provided by package `a-b`.\nUse `uvx --from a-b a.b` instead.", "no program with its own name", '"--from", "a-b", "a.b"` and keep the rest'),
     ("Use `uvx --from a-b <EXECUTABLE-NAME>` instead.", "no program with its own name", "README"),
     ("error: No solution found when resolving tool dependencies\n cause: Because there is no version of pglast==7.2.0 and", "needs pglast==7.2.0, which doesn't exist", "maintainer"),
@@ -408,6 +410,25 @@ def test_a_servers_own_missing_attribute_is_not_blamed_on_mcp():
     f = checkup.explain_stderr("AttributeError: 'Server' object has no attribute 'my_method'",
                                checkup.Server("s", [], command="uvx"), "it exits before answering")
     assert "mcp 1.x" not in f.problem and "my_method" in f.problem
+
+
+@pytest.mark.parametrize("module", ["fastmcp", "fastmcp.tools.tool_manager", "fastmcp.server.tasks", "fastmcp.server.sampling", "fastmcp.mine", "my.fastmcp_tools"])
+def test_another_missing_module_is_not_blamed_on_fastmcp_4(module):
+    f = checkup.explain_stderr(f"ModuleNotFoundError: No module named '{module}'",
+                               checkup.Server("s", [], command="uvx"), "it exits before answering")
+    assert "fastmcp 4" not in f.problem and f.repair is None
+
+
+def test_a_fastmcp_from_before_2_is_not_called_fastmcp_4():
+    text = "ModuleNotFoundError: No module named 'fastmcp.server.proxy'; 'fastmcp.server' is not a package"
+    assert "fastmcp 4" not in checkup.explain_stderr(text, checkup.Server("s", [], command="python"), "x").problem
+
+
+def test_the_fastmcp_repair_is_only_offered_for_uvx():
+    text = "ModuleNotFoundError: No module named 'fastmcp.server.proxy'"
+    by = {c: checkup.explain_stderr(text, checkup.Server("s", [], command=c), "x") for c in ("uvx", "python")}
+    assert by["uvx"].repair == ["--with", "fastmcp<4"]
+    assert by["python"].repair is None and "usually because" in by["python"].problem and "server's environment" in by["python"].fix
 
 
 class _Untrusted:

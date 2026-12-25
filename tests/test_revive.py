@@ -66,6 +66,26 @@ def test_one_repair_can_uncover_the_next(world, capsys):
     assert "--python 3.12 --with " + ('"setuptools<81"' if os.name == "nt" else "'setuptools<81'") + " t\n" in out
 
 
+@pytest.mark.parametrize("module, older", [("mcp.server.fastmcp", "mcp<2"), ("fastmcp.tools.tool", "fastmcp<4")])
+def test_a_dependency_that_is_too_new_is_held_back(world, capsys, module, older):
+    calls = world(lambda minor, added: (0, "") if added == [older] else missing(module))
+    assert main(["revive", "t"]) == 0 and len(calls) == 2
+    assert f"--with {revive._quote([older])} t\n" in capsys.readouterr().out
+
+
+def test_a_tool_that_needs_the_new_version_keeps_its_own_crash(world, capsys):
+    # It asks for mcp 2 but imports what mcp 2 removed, so mcp<2 can't be installed with it.
+    conflict = (1, "error: No solution found when resolving tool dependencies\n  cause: Because t depends on mcp>=2\n")
+    calls = world(lambda minor, added: conflict if added else missing("mcp.server.fastmcp"))
+    assert main(["revive", "t"]) == 1 and len(calls) == 2
+    assert "Not repaired: ModuleNotFoundError: No module named 'mcp.server.fastmcp'" in capsys.readouterr().out
+
+
+def test_holding_a_dependency_back_is_tried_once(world):
+    calls = world(lambda minor, added: missing("fastmcp.tools.tool"))
+    assert main(["revive", "t"]) == 1 and len(calls) == 2
+
+
 def test_an_unknown_module_is_never_installed_by_its_name(world, capsys):
     calls = world(lambda minor, added: missing("totally_unknown"))
     assert main(["revive", "t"]) == 1 and len(calls) == 1

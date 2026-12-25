@@ -1,7 +1,8 @@
 """`mcp-doctor revive TOOL`: find a way to start a Python command-line tool that crashes.
 
 It runs `uvx TOOL --help`. When that crashes, the error picks the next thing to try: an older
-Python, or a package the tool forgot to ask for. Nothing is installed for good unless you say yes.
+Python, a package the tool forgot to ask for, or an older version of one that dropped what it
+uses. Nothing is installed for good unless you say yes.
 """
 
 from __future__ import annotations
@@ -30,6 +31,9 @@ _PACKAGE = {
     "psycopg_binary": "psycopg[binary]", "requests": "requests", "six": "six",
     "typing_extensions": "typing_extensions", "yaml": "pyyaml",
 }
+
+# The crash a new major version causes -> the older version to hold it back to.
+_TOO_NEW = [(checkup.MCP2_CRASH, "mcp<2"), (checkup.FASTMCP4_CRASH, "fastmcp<4")]
 
 _MISSING = re.compile(r"No module named '([\w.]+)'")
 _SPEC = re.compile(r"([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(\[[\w,.-]+\])?")
@@ -162,6 +166,10 @@ def read_help(code: int | None, text: str) -> Try:
 
 def next_step(found: Try, minor: int, added: list[str]) -> tuple[int, str | None] | None:
     """(Python minor to use, package to add) for the next attempt, or None when nothing is left to try."""
+    # Not a missing package: the tool got a new major version that dropped what it imports.
+    for error, older in _TOO_NEW:
+        if error.search(found.text) and older not in added:
+            return minor, older
     # The last one named is usually the one that stopped it, except where a library lists all it tried.
     for module in reversed(_MISSING.findall(found.text)):
         top = module.partition(".")[0]
@@ -201,6 +209,7 @@ def find(spec: str, timeout: float, say=lambda line: None) -> Result:
     chosen: int | None = None  # None: the Python uv picks by itself
     added: list[str] = []
     tried = set()
+    crashed: Result | None = None  # the crash that made us hold a package back, for one try
     while True:
         options = _options(chosen, added)
         tried.add(tuple(options))
@@ -225,6 +234,8 @@ def find(spec: str, timeout: float, say=lambda line: None) -> Result:
         if found.state != "broken":
             return result
         say(f"{' '.join(options) or 'as is'}: {found.why}")
+        if crashed and not isinstance(about, dict):
+            return crashed  # the tool can't be installed with the older version, so another Python won't help
         if minor is None:
             code, text = _run(["uvx", "--isolated", "python", "-c", "import sys; print('minor=%d' % sys.version_info[1])"], timeout)
             m = re.search(r"^minor=(\d+)", text, re.M)
@@ -232,6 +243,7 @@ def find(spec: str, timeout: float, say=lambda line: None) -> Result:
         step = next_step(found, minor, added)
         if step is None:
             return result
+        crashed = result if step[1] in [older for _, older in _TOO_NEW] else None
         if step[1]:
             added.append(step[1])
         else:
