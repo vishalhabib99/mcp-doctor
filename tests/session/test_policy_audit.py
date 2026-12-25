@@ -142,3 +142,20 @@ def test_leaked_card_is_escalated_and_masked(tmp_path):
     assert r.pii_findings == ["card ************1111"]
     log = (tmp_path / "audit.jsonl").read_text()
     assert "4111 1111" not in log and "************1111" in log
+
+
+def test_a_log_an_older_version_wrote_on_windows_still_opens(tmp_path, monkeypatch):
+    # Windows used to write logs in its own encoding (cp1252 here), not UTF-8.
+    import locale
+
+    from mcp_doctor.session.audit import AuditLog, summarize_audit_log, verify_audit_log
+
+    monkeypatch.setattr(locale, "getpreferredencoding", lambda *_: "cp1252")
+    path = tmp_path / "audit.jsonl"
+    call = dict(tool="t", called=True, outcome="ok", decision="ALLOW", confidence="high", reasons=[])
+    AuditLog(path, log_arguments=True).write(arguments={"city": "Málaga"}, **call)
+    path.write_bytes(path.read_text(encoding="utf-8").encode("cp1252"))
+
+    AuditLog(path, log_arguments=True).write(arguments={"city": "東京"}, **call)  # same file, now UTF-8
+    assert verify_audit_log(path)[0] is True
+    assert summarize_audit_log(path)["calls"] == 2

@@ -196,7 +196,7 @@ def _uses_official_sdk(root: Path, source: str) -> bool:
 def _repo_uses_official_sdk(root: Path) -> bool:
     for f in root.rglob("*.py"):
         try:
-            text = f.read_text(errors="ignore")
+            text = f.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
         if _OFFICIAL_SDK_IMPORT.search(text):
@@ -350,10 +350,10 @@ def plan_fixes(
         path = root / rel_file
         if not path.exists() or path.suffix != ".py":
             continue
-        original = path.read_text()
         try:
+            original = path.read_text(encoding="utf-8")
             tree = parse_python(original, str(path))
-        except SyntaxError:
+        except (SyntaxError, UnicodeDecodeError):
             continue
 
         # Re-typing a None default only edits text inside the signature, so it
@@ -426,5 +426,11 @@ def apply_fixes(
     of files that were changed."""
     planned = plan_fixes(root, report, only=only, skipped=skipped, drafter=drafter)
     for rel_file, (_, fixed) in planned.items():
-        (root / rel_file).write_text(fixed)
+        path = root / rel_file
+        # Reading turned every line ending into "\n". Write back the file's own,
+        # or a one-line fix rewrites every line of a file that uses "\r\n".
+        raw = path.read_bytes()
+        if raw.count(b"\r\n") * 2 > raw.count(b"\n"):
+            fixed = fixed.replace("\n", "\r\n")
+        path.write_bytes(fixed.encode("utf-8"))
     return list(planned)

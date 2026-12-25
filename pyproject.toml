@@ -26,7 +26,7 @@ classifiers = [
 # `mcp-doctor fuzz` launches the server and calls it, so it needs the MCP SDK.
 runtime = ["mcp>=1.0; python_version >= '3.10'"]
 # Everything the test suite needs: pip install -e '.[dev]'
-dev = ["mcp>=1.0; python_version >= '3.10'", "pytest", "pyyaml"]
+dev = ["mcp>=1.0; python_version >= '3.10'", "pytest", "pytest-xdist", "pyyaml", "tzdata; sys_platform == 'win32'"]
 
 [project.urls]
 Homepage = "https://github.com/vishalhabib99/mcp-doctor"

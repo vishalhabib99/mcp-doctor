@@ -7,7 +7,7 @@ from mcp_doctor.fix import apply_fixes
 
 def write(tmp_path: Path, name: str, content: str) -> Path:
     p = tmp_path / name
-    p.write_text(dedent(content))
+    p.write_text(dedent(content), encoding="utf-8")
     return p
 
 
@@ -29,7 +29,7 @@ def test_fixes_bare_except(tmp_path):
     changed = apply_fixes(tmp_path, report)
     assert changed == ["server.py"]
 
-    fixed_source = (tmp_path / "server.py").read_text()
+    fixed_source = (tmp_path / "server.py").read_text(encoding="utf-8")
     assert "except Exception:" in fixed_source
     assert "except:" not in fixed_source
 
@@ -54,7 +54,7 @@ def test_stubs_args_for_single_line_docstring(tmp_path):
     changed = apply_fixes(tmp_path, report)
     assert changed == ["server.py"]
 
-    fixed_source = (tmp_path / "server.py").read_text()
+    fixed_source = (tmp_path / "server.py").read_text(encoding="utf-8")
     assert "Args:" in fixed_source
     assert "city: TODO: describe this parameter." in fixed_source
     assert "days: TODO: describe this parameter." in fixed_source
@@ -82,7 +82,7 @@ def test_stubs_args_for_multiline_docstring(tmp_path):
     changed = apply_fixes(tmp_path, report)
     assert changed == ["server.py"]
 
-    fixed_source = (tmp_path / "server.py").read_text()
+    fixed_source = (tmp_path / "server.py").read_text(encoding="utf-8")
     assert "More detail on the second line." in fixed_source
     assert "Args:" in fixed_source
     assert "city: TODO: describe this parameter." in fixed_source
@@ -104,11 +104,11 @@ def test_does_not_fabricate_a_description(tmp_path):
         """)
 
     report = analyze_repo(tmp_path)
-    original = (tmp_path / "server.py").read_text()
+    original = (tmp_path / "server.py").read_text(encoding="utf-8")
     changed = apply_fixes(tmp_path, report)
 
     assert changed == []
-    assert (tmp_path / "server.py").read_text() == original
+    assert (tmp_path / "server.py").read_text(encoding="utf-8") == original
 
 
 def test_partial_args_section_ending_at_closing_quote(tmp_path):
@@ -132,7 +132,7 @@ def test_partial_args_section_ending_at_closing_quote(tmp_path):
         "        city: The city name.\n"
         "        days: TODO: describe this parameter.\n"
         '    \"\"\"\n'
-    ) in (tmp_path / "server.py").read_text()
+    ) in (tmp_path / "server.py").read_text(encoding="utf-8")
 
 
 def test_args_entry_that_closes_docstring_left_alone(tmp_path):
@@ -149,9 +149,9 @@ def test_args_entry_that_closes_docstring_left_alone(tmp_path):
             return f"{city} {days}"
         """)
 
-    original = (tmp_path / "server.py").read_text()
+    original = (tmp_path / "server.py").read_text(encoding="utf-8")
     assert apply_fixes(tmp_path, analyze_repo(tmp_path)) == []
-    assert (tmp_path / "server.py").read_text() == original
+    assert (tmp_path / "server.py").read_text(encoding="utf-8") == original
 
 
 def test_fix_flag_improves_score_via_cli():
@@ -218,7 +218,7 @@ def test_no_args_stub_when_numpy_or_sphinx_docs_exist(tmp_path):
 
     report = analyze_repo(tmp_path)
     apply_fixes(tmp_path, report)
-    assert "TODO: describe this parameter" not in (tmp_path / "server.py").read_text()
+    assert "TODO: describe this parameter" not in (tmp_path / "server.py").read_text(encoding="utf-8")
 
 
 def test_none_default_retyped_as_nullable(tmp_path):
@@ -248,7 +248,7 @@ def test_none_default_retyped_as_nullable(tmp_path):
     changed = apply_fixes(tmp_path, analyze_repo(tmp_path))
     assert changed == ["server.py"]
 
-    fixed = (tmp_path / "server.py").read_text()
+    fixed = (tmp_path / "server.py").read_text(encoding="utf-8")
     assert 'query: Annotated[str | None, Field(description="Query.")] = None' in fixed
     assert "tags: list[str] | None = Field(default=None" in fixed
     assert "overrides: Dict[str, Any] | None = None" in fixed
@@ -285,7 +285,7 @@ def test_none_default_on_repo_model_retyped_as_nullable(tmp_path):
         """)
 
     assert apply_fixes(tmp_path, analyze_repo(tmp_path)) == ["server.py"]
-    assert "DateParam | None,\n" in (tmp_path / "server.py").read_text()
+    assert "DateParam | None,\n" in (tmp_path / "server.py").read_text(encoding="utf-8")
     after = analyze_repo(tmp_path).tools[0]
     assert not any(i.check == "none_default_type" for i in after.issues)
 
@@ -311,7 +311,7 @@ def test_none_default_matches_file_optional_style(tmp_path):
         """)
 
     apply_fixes(tmp_path, analyze_repo(tmp_path))
-    fixed = (tmp_path / "server.py").read_text()
+    fixed = (tmp_path / "server.py").read_text(encoding="utf-8")
     assert "name: Optional[str] = None" in fixed
     assert "other: Optional[int] = None" in fixed
 
@@ -337,9 +337,9 @@ def test_none_default_fix_leaves_non_tool_functions_alone(tmp_path):
                 return str(e)
         """)
 
-    original = (tmp_path / "server.py").read_text()
+    original = (tmp_path / "server.py").read_text(encoding="utf-8")
     assert apply_fixes(tmp_path, analyze_repo(tmp_path)) == []
-    assert (tmp_path / "server.py").read_text() == original
+    assert (tmp_path / "server.py").read_text(encoding="utf-8") == original
 
 
 def test_none_default_fix_handles_non_ascii_before_annotation(tmp_path):
@@ -363,7 +363,7 @@ def test_none_default_fix_handles_non_ascii_before_annotation(tmp_path):
         """)
 
     apply_fixes(tmp_path, analyze_repo(tmp_path))
-    assert "def run(café: str | None = None) -> str:" in (tmp_path / "server.py").read_text()
+    assert "def run(café: str | None = None) -> str:" in (tmp_path / "server.py").read_text(encoding="utf-8")
 
 
 def test_partial_args_section_gets_missing_entries(tmp_path):
@@ -391,7 +391,7 @@ def test_partial_args_section_gets_missing_entries(tmp_path):
     changed = apply_fixes(tmp_path, analyze_repo(tmp_path))
     assert changed == ["server.py"]
 
-    fixed = (tmp_path / "server.py").read_text()
+    fixed = (tmp_path / "server.py").read_text(encoding="utf-8")
     assert (
         "            Continued on a second line.\n"
         "        days: TODO: describe this parameter.\n"
@@ -422,9 +422,9 @@ def test_partial_sphinx_docs_left_alone(tmp_path):
                 return str(e)
         """)
 
-    original = (tmp_path / "server.py").read_text()
+    original = (tmp_path / "server.py").read_text(encoding="utf-8")
     assert apply_fixes(tmp_path, analyze_repo(tmp_path)) == []
-    assert (tmp_path / "server.py").read_text() == original
+    assert (tmp_path / "server.py").read_text(encoding="utf-8") == original
 
 
 def test_diff_flag_prints_patch_and_changes_nothing(tmp_path):
@@ -447,7 +447,7 @@ def test_diff_flag_prints_patch_and_changes_nothing(tmp_path):
             except ValueError as e:
                 return str(e)
         """)
-    original = (tmp_path / "server.py").read_text()
+    original = (tmp_path / "server.py").read_text(encoding="utf-8")
 
     result = subprocess.run(
         [sys.executable, "-m", "mcp_doctor.cli", str(tmp_path), "--diff"],
@@ -457,7 +457,7 @@ def test_diff_flag_prints_patch_and_changes_nothing(tmp_path):
     assert "--- a/server.py" in result.stdout
     assert "+def run(name: str | None = None) -> str:" in result.stdout
     assert "1 file(s) would change." in result.stderr
-    assert (tmp_path / "server.py").read_text() == original
+    assert (tmp_path / "server.py").read_text(encoding="utf-8") == original
 
 
 def test_partial_args_section_with_blank_lines_appends_after_last_entry(tmp_path):
@@ -489,7 +489,7 @@ def test_partial_args_section_with_blank_lines_appends_after_last_entry(tmp_path
         "        days: TODO: describe this parameter.\n"
         "\n"
         "    Returns:"
-    ) in (tmp_path / "server.py").read_text()
+    ) in (tmp_path / "server.py").read_text(encoding="utf-8")
 
 
 def test_param_mentioned_in_unparsed_form_is_not_duplicated(tmp_path):
@@ -513,9 +513,9 @@ def test_param_mentioned_in_unparsed_form_is_not_duplicated(tmp_path):
                 return str(e)
         """)
 
-    original = (tmp_path / "server.py").read_text()
+    original = (tmp_path / "server.py").read_text(encoding="utf-8")
     assert apply_fixes(tmp_path, analyze_repo(tmp_path)) == []
-    assert (tmp_path / "server.py").read_text() == original
+    assert (tmp_path / "server.py").read_text(encoding="utf-8") == original
 
 
 MIXED_SERVER = """
@@ -536,7 +536,7 @@ def test_fix_only_none_default_leaves_other_kinds_alone(tmp_path):
     write(tmp_path, "server.py", MIXED_SERVER)
     changed = apply_fixes(tmp_path, analyze_repo(tmp_path), only=frozenset({"none-default"}))
     assert changed == ["server.py"]
-    fixed = (tmp_path / "server.py").read_text()
+    fixed = (tmp_path / "server.py").read_text(encoding="utf-8")
     assert "def run(name: str | None = None) -> str:" in fixed
     assert "except:" in fixed
     assert "TODO" not in fixed
@@ -545,7 +545,7 @@ def test_fix_only_none_default_leaves_other_kinds_alone(tmp_path):
 def test_fix_only_args_stub_adds_only_stubs(tmp_path):
     write(tmp_path, "server.py", MIXED_SERVER)
     apply_fixes(tmp_path, analyze_repo(tmp_path), only=frozenset({"args-stub"}))
-    fixed = (tmp_path / "server.py").read_text()
+    fixed = (tmp_path / "server.py").read_text(encoding="utf-8")
     assert "name: TODO: describe this parameter." in fixed
     assert "def run(name: str = None) -> str:" in fixed
     assert "except:" in fixed
@@ -589,7 +589,7 @@ def test_official_sdk_json_text_param_is_left_alone(tmp_path):
         """)
     skipped = []
     apply_fixes(tmp_path, analyze_repo(tmp_path), only=frozenset({"none-default"}), skipped=skipped)
-    fixed = (tmp_path / "server.py").read_text()
+    fixed = (tmp_path / "server.py").read_text(encoding="utf-8")
     assert "title: str | None = None" in fixed
     assert "strategy_codes: str = None" in fixed
     assert "raw_json: str = None" in fixed
@@ -613,7 +613,7 @@ def test_standalone_fastmcp_json_text_param_is_still_fixed(tmp_path):
         """)
     skipped = []
     apply_fixes(tmp_path, analyze_repo(tmp_path), only=frozenset({"none-default"}), skipped=skipped)
-    assert "strategy_codes: str | None = None" in (tmp_path / "server.py").read_text()
+    assert "strategy_codes: str | None = None" in (tmp_path / "server.py").read_text(encoding="utf-8")
     assert skipped == []
 
 
@@ -639,7 +639,7 @@ def test_register_module_without_sdk_import_follows_repo_sdk(tmp_path):
         """)
     skipped = []
     apply_fixes(tmp_path, analyze_repo(tmp_path), only=frozenset({"none-default"}), skipped=skipped)
-    fixed = (tmp_path / "tools.py").read_text()
+    fixed = (tmp_path / "tools.py").read_text(encoding="utf-8")
     assert "payload: str = None" in fixed and "limit: int | None = None" in fixed
     assert skipped == ["tools.py: run.payload"]
 
@@ -665,6 +665,41 @@ def test_official_sdk_json_file_path_is_still_fixed(tmp_path):
         """)
     skipped = []
     apply_fixes(tmp_path, analyze_repo(tmp_path), only=frozenset({"none-default"}), skipped=skipped)
-    fixed = (tmp_path / "server.py").read_text()
+    fixed = (tmp_path / "server.py").read_text(encoding="utf-8")
     assert "file_path: str | None = None" in fixed and "output_path: str | None = None" in fixed
     assert skipped == []
+
+
+ONE_FIX = """from mcp.server.fastmcp import FastMCP
+mcp = FastMCP("x")
+
+@mcp.tool()
+def run(city: str = None) -> str:
+    \"\"\"Get the weather \u2014 today only.
+
+    Args:
+        city: City name, such as \u6771\u4eac.
+    \"\"\"
+    return city
+"""
+
+
+def test_a_fix_changes_only_its_own_line_whatever_the_line_endings(tmp_path):
+    # Every line of a "\r\n" file used to come back as "\n", so a one-line fix
+    # was a whole-file diff. On Windows the reverse happened to "\n" files.
+    for newline in ("\n", "\r\n"):
+        path = tmp_path / "server.py"
+        before = ONE_FIX.replace("\n", newline).encode("utf-8")
+        path.write_bytes(before)
+        assert apply_fixes(tmp_path, analyze_repo(tmp_path)) == ["server.py"]
+        old, new = before.split(b"\n"), path.read_bytes().split(b"\n")
+        assert len(old) == len(new)
+        assert [i for i, (a, b) in enumerate(zip(old, new)) if a != b] == [4]
+
+
+def test_a_file_that_is_not_utf8_is_left_alone(tmp_path):
+    path = tmp_path / "server.py"
+    before = b"# -*- coding: latin-1 -*-\n" + ONE_FIX.replace("\u2014", "\u00e9").replace("\u6771\u4eac", "X").encode("latin-1")
+    path.write_bytes(before)
+    apply_fixes(tmp_path, analyze_repo(tmp_path))
+    assert path.read_bytes() == before

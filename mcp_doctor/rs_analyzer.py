@@ -76,7 +76,7 @@ def _walk(node):
         stack.extend(reversed(n.children))
 
 
-_ESCAPE = re.compile(r"\\(?:\n[ \t\r\n]*|u\{([0-9a-fA-F]{1,6})\}|x([0-9a-fA-F]{2})|(.))", re.S)
+_ESCAPE = re.compile(r"\\(?:\r?\n[ \t\r\n]*|u\{([0-9a-fA-F]{1,6})\}|x([0-9a-fA-F]{2})|(.))", re.S)
 _SIMPLE_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", "\\": "\\", '"': '"', "'": "'"}
 
 
@@ -638,7 +638,7 @@ def _cargo_uses_rmcp(root: Path) -> bool:
             continue
         try:
             # `rmcp = ...`, or the table form `[dependencies.rmcp]` (elastic/mcp-server-elasticsearch)
-            if re.search(r"^\s*rmcp\s*=|^\s*\[[\w.-]*dependencies\.rmcp\]", manifest.read_text(errors="ignore"), re.M):
+            if re.search(r"^\s*rmcp\s*=|^\s*\[[\w.-]*dependencies\.rmcp\]", manifest.read_text(encoding="utf-8", errors="ignore"), re.M):
                 return True
         except OSError:
             continue
@@ -704,7 +704,7 @@ def find_rust_tools(root: Path) -> tuple[list[ToolFinding], list[str]]:
             src = f.read_bytes()
         except OSError:
             continue
-        parsed.append((str(f.relative_to(root)), parser.parse(src).root_node, src))
+        parsed.append((f.relative_to(root).as_posix(), parser.parse(src).root_node, src))
 
     consts: dict[str, str] = {}
     ambiguous: set[str] = set()

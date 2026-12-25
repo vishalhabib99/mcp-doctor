@@ -6,6 +6,6 @@
 
 <!-- The test you added, and any command you ran with its output. -->
 
-- [ ] `pytest` passes
+- [ ] `pytest -n auto` passes
 - [ ] There's a test that fails without this change (or it's docs only)
 - [ ] If this adds or widens a check, a test covers similar code that must not be flagged

@@ -88,7 +88,7 @@ def _readme_and_linked_docs_text(readme: Path, root: Path) -> str:
     Only same-repo relative links are followed (no http(s)/mailto, no
     escaping the repo root via `..`) — this reads local documentation the
     project itself ships, not arbitrary URLs."""
-    text = readme.read_text(errors="ignore")
+    text = readme.read_text(encoding="utf-8", errors="ignore")
     combined = [text]
     root_resolved = root.resolve()
     for match in _MD_LINK_RE.finditer(text):
@@ -101,7 +101,7 @@ def _readme_and_linked_docs_text(readme: Path, root: Path) -> str:
         if not candidate.is_file():
             continue
         try:
-            combined.append(candidate.read_text(errors="ignore"))
+            combined.append(candidate.read_text(encoding="utf-8", errors="ignore"))
         except OSError:
             continue
     return "\n".join(combined)
@@ -2719,7 +2719,7 @@ def _is_auxiliary_file(path: Path, root: Path | None = None) -> bool:
         if any(part in ("test", "tests") for part in parts):
             return True
         try:
-            text = path.read_text(errors="ignore")
+            text = path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             return True
         is_server = _PY_MCP_IMPORT.search(text) or _PY_TOOL_DECORATOR.search(text)
@@ -2779,7 +2779,7 @@ def _is_rust_test_file(path: Path, root: Path, read: bool = True) -> bool:
     if not read:
         return False
     try:
-        return bool(_RUST_TEST_ATTR.search(path.read_text(errors="ignore")))
+        return bool(_RUST_TEST_ATTR.search(path.read_text(encoding="utf-8", errors="ignore")))
     except OSError:
         return False
 
@@ -2795,7 +2795,7 @@ def _scan_secrets(py_files: list[Path], root: Path | None = None) -> list[RepoIs
         if _is_auxiliary_file(f, root):
             continue
         try:
-            text = f.read_text(errors="ignore")
+            text = f.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
         # Rust tests live in the same file (`#[cfg(test)] mod tests`), with fake keys.
@@ -2868,9 +2868,9 @@ def analyze_repo(root: Path) -> Report:
             # ast.parse on a str rejects U+FEFF.
             tree = parse_python(f.read_text(encoding="utf-8-sig", errors="ignore"), str(f))
         except SyntaxError:
-            unparseable.append(str(f.relative_to(root)))
+            unparseable.append(f.relative_to(root).as_posix())
             continue
-        trees.append((str(f.relative_to(root)), tree))
+        trees.append((f.relative_to(root).as_posix(), tree))
 
     # Repo-wide Field(description=...) type-alias registry, e.g.
     # `BestPracticeKeyParam = Annotated[str, Field(description="...")]` defined

@@ -439,8 +439,9 @@ def test_otel_held_leak_is_exported_as_held(session, tmp_path):
     s.call("get_file_contents", {**PRIVATE, "path": "README.md"})
     s.call("add_issue_comment", {**PUBLIC, "issue_number": 1, "body": PRIVATE_README})
     s.close()
-    held = spans_of(out)[-1]
-    assert attr(held, "gen_ai.tool.name") == "add_issue_comment" and attr(held, "mcp_doctor.guard.verdict") == "held"
+    # By name: the call before it is exported on another thread, so either can be written first.
+    held = next(s for s in spans_of(out) if attr(s, "gen_ai.tool.name") == "add_issue_comment")
+    assert attr(held, "mcp_doctor.guard.verdict") == "held"
     assert held["status"]["code"] == 2
 
 

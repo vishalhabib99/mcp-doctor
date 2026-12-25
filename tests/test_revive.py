@@ -195,15 +195,20 @@ def test_a_run_that_hangs_is_stopped():
     assert time.monotonic() - started < 20
 
 
-def test_what_a_tool_leaves_running_does_not_hold_it_up(tmp_path):
-    mark = tmp_path / "alive"
-    child = f"import time; time.sleep(3); open({str(mark)!r}, 'w')"
+def test_what_a_tool_leaves_running_does_not_hold_it_up():
     started = time.monotonic()
-    assert python(f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {child!r}]); print('usage')")[0] == 0
-    assert time.monotonic() - started < 3
+    code, text = python("import subprocess, sys; "
+                        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)']); print(p.pid)")
+    assert code == 0 and time.monotonic() - started < 15  # it didn't wait for the child
     if os.name != "nt":
-        time.sleep(4)
-        assert not mark.exists()
+        pid, deadline = int(text), time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.05)
+        pytest.fail("the process it left behind is still running")
 
 
 def test_a_tool_cannot_drive_the_terminal():

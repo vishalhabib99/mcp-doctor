@@ -13,7 +13,7 @@ from mcp_doctor.llm_docs import Drafter, LLMUnavailable, _clean, check_ollama, c
 
 def write(tmp_path: Path, name: str, content: str) -> Path:
     p = tmp_path / name
-    p.write_text(dedent(content))
+    p.write_text(dedent(content), encoding="utf-8")
     return p
 
 

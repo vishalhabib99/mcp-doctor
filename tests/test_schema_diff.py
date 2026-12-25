@@ -7,7 +7,7 @@ from mcp_doctor.schema_diff import compute_schema_diff
 
 def write(tmp_path: Path, name: str, content: str) -> Path:
     p = tmp_path / name
-    p.write_text(dedent(content))
+    p.write_text(dedent(content), encoding="utf-8")
     return p
 
 

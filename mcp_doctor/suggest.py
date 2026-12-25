@@ -125,7 +125,7 @@ def build(root: Path, pr_files: list[dict], repo_root: Path | None = None, doc_s
 
 
 def _read_json_or_ndjson(path: Path) -> list[dict]:
-    text = path.read_text().strip()
+    text = path.read_text(encoding="utf-8").strip()
     if not text:
         return []
     if text.startswith("["):
@@ -212,11 +212,11 @@ def main(argv: list[str] | None = None) -> int:
         payload = review_payload(result, existing, args.commit)
         out = Path(args.review_out)
         if payload:
-            out.write_text(json.dumps(payload))
+            out.write_text(json.dumps(payload), encoding="utf-8")
         elif out.exists():
             out.unlink()
     if args.summary_out:
-        Path(args.summary_out).write_text(summary_markdown(result))
+        Path(args.summary_out).write_text(summary_markdown(result), encoding="utf-8")
     print(json.dumps({k: (len(v) if k == "suggestions" else v) for k, v in result.items() if k != "patch"}))
     return 0
 

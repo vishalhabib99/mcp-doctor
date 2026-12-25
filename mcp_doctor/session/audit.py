@@ -20,7 +20,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import locale
 from collections import Counter
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -36,6 +38,17 @@ def _record_hash(record: dict) -> str:
     return hashlib.sha256(_canonical(body).encode()).hexdigest()
 
 
+def _lines(path: str | Path) -> Iterator[str]:
+    """Logs are UTF-8. Older versions on Windows used the system's own encoding,
+    and one log can hold both, so each line is decoded by itself."""
+    with Path(path).open("rb") as f:
+        for raw in f:
+            try:
+                yield raw.decode("utf-8")
+            except UnicodeDecodeError:
+                yield raw.decode(locale.getpreferredencoding(False), errors="replace")
+
+
 class AuditLog:
     def __init__(self, path: str | Path, log_arguments: bool = False):
         self.path = Path(path)
@@ -46,10 +59,9 @@ class AuditLog:
         if not self.path.exists():
             return GENESIS
         last = None
-        with self.path.open() as f:
-            for line in f:
-                if line.strip():
-                    last = line
+        for line in _lines(self.path):
+            if line.strip():
+                last = line
         return json.loads(last)["hash"] if last else GENESIS
 
     def write(self, *, tool: str, arguments: dict, called: bool, outcome: str, decision: str,
@@ -70,7 +82,7 @@ class AuditLog:
         if self.log_arguments:
             record["arguments"] = arguments
         record["hash"] = _record_hash(record)
-        with self.path.open("a") as f:
+        with self.path.open("a", encoding="utf-8") as f:
             f.write(_canonical(record) + "\n")
         self._prev = record["hash"]
         return record
@@ -80,20 +92,19 @@ def verify_audit_log(path: str | Path) -> tuple[bool, str]:
     """(True, summary) if every record's hash and chain link check out, else (False, where it breaks)."""
     prev = GENESIS
     n = 0
-    with Path(path).open() as f:
-        for lineno, line in enumerate(f, 1):
-            if not line.strip():
-                continue
-            try:
-                record = json.loads(line)
-            except json.JSONDecodeError:
-                return False, f"line {lineno}: not valid JSON"
-            if record.get("prev") != prev:
-                return False, f"line {lineno}: chain broken (a record before it was edited, removed or reordered)"
-            if record.get("hash") != _record_hash(record):
-                return False, f"line {lineno}: contents don't match its hash (this record was edited)"
-            prev = record["hash"]
-            n += 1
+    for lineno, line in enumerate(_lines(path), 1):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            return False, f"line {lineno}: not valid JSON"
+        if record.get("prev") != prev:
+            return False, f"line {lineno}: chain broken (a record before it was edited, removed or reordered)"
+        if record.get("hash") != _record_hash(record):
+            return False, f"line {lineno}: contents don't match its hash (this record was edited)"
+        prev = record["hash"]
+        n += 1
     return True, f"{n} records, chain intact, last hash {prev[:16]}…"
 
 
@@ -103,16 +114,15 @@ def summarize_audit_log(path: str | Path) -> dict:
     by_tool: dict[str, Counter] = {}
     reasons: Counter = Counter()
     total = 0
-    with Path(path).open() as f:
-        for line in f:
-            if not line.strip():
-                continue
-            r = json.loads(line)
-            total += 1
-            decisions[r["decision"]] += 1
-            by_tool.setdefault(r["tool"], Counter())[r["decision"]] += 1
-            for reason in r["reasons"]:
-                reasons[reason.split(":")[0]] += 1
+    for line in _lines(path):
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        total += 1
+        decisions[r["decision"]] += 1
+        by_tool.setdefault(r["tool"], Counter())[r["decision"]] += 1
+        for reason in r["reasons"]:
+            reasons[reason.split(":")[0]] += 1
     return {
         "calls": total,
         "decisions": dict(decisions),

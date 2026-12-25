@@ -1101,7 +1101,7 @@ def _is_test_file(p: Path) -> bool:
     if not _TEST_STEM_CAMEL.search(p.stem):
         return False
     try:
-        return bool(_JS_TEST_CONTENT.search(p.read_text(errors="ignore")))
+        return bool(_JS_TEST_CONTENT.search(p.read_text(encoding="utf-8", errors="ignore")))
     except OSError:
         return True
 
@@ -1299,7 +1299,7 @@ def find_ts_tools(root: Path) -> tuple[list[ToolFinding], list[str]]:
     # passed around by reference through resolution) back to its relative path,
     # so a tool object resolved from a static array can be reported at its own
     # definition site rather than the (possibly different-file) call site.
-    src_to_rel: dict[int, str] = {id(s): str(f.relative_to(root)) for f, _, s in parsed}
+    src_to_rel: dict[int, str] = {id(s): f.relative_to(root).as_posix() for f, _, s in parsed}
     seen_list_tools: set[tuple[str, str, int]] = set()
 
     # Resolves a relative `import * as X from "./spec"` module specifier to the
@@ -1389,7 +1389,7 @@ def find_ts_tools(root: Path) -> tuple[list[ToolFinding], list[str]]:
             )
 
     for f, file_root, src in parsed:
-        rel = str(f.relative_to(root))
+        rel = f.relative_to(root).as_posix()
         local_consts = _collect_const_objects(file_root, src)
         consts = {**global_consts, **local_consts}
         local_funcs = _collect_function_declarations(file_root, src)
@@ -1664,7 +1664,7 @@ def find_ts_tools(root: Path) -> tuple[list[ToolFinding], list[str]]:
     for f, file_root, class_node, src in tool_classes:
         if not _extends_mcp_tool(_extends_name(class_node, src)):
             continue
-        rel = str(f.relative_to(root))
+        rel = f.relative_to(root).as_posix()
         consts = {**global_consts, **_collect_const_objects(file_root, src)}
         fields = _class_fields(class_node, src)
         name_val = _resolve_str(fields.get("name"), src, consts)
@@ -1717,7 +1717,7 @@ def find_ts_tools(root: Path) -> tuple[list[ToolFinding], list[str]]:
     imported = _imported_names(parsed)
     known_names = {fd.name for fd in findings}
     for f, file_root, src in parsed:
-        rel = str(f.relative_to(root))
+        rel = f.relative_to(root).as_posix()
         consts = {**global_consts, **_collect_const_objects(file_root, src)}
         for node in _walk(file_root):
             if node.type != "object" or node.parent is None:
@@ -1887,7 +1887,7 @@ def find_ts_tools(root: Path) -> tuple[list[ToolFinding], list[str]]:
                 break
     known_names = {fd.name for fd in findings}
     for f, file_root, src in parsed if wrappers or method_wrappers else ():
-        rel = str(f.relative_to(root))
+        rel = f.relative_to(root).as_posix()
         consts = {**global_consts, **_collect_const_objects(file_root, src)}
         for node in _walk(file_root):
             if node.type != "call_expression":
@@ -2145,10 +2145,10 @@ def _module_per_tool_findings(parsed, root: Path, global_consts: dict, known_nam
             schema_node = get(schema_path) if schema_path else None
             schema, schema_src = _resolve(schema_node, src, consts) if schema_node is not None else (None, src)
             if schema is not None and schema.type == "object" and "properties" in _object_pairs(schema, schema_src):
-                out.append(_analyze_json_schema_tool(name_val, desc_node, schema_node, src, consts, src, str(f.relative_to(root)), line))
+                out.append(_analyze_json_schema_tool(name_val, desc_node, schema_node, src, consts, src, f.relative_to(root).as_posix(), line))
             else:
                 desc_resolved, desc_src = _resolve(desc_node, src, consts)
                 out.append(_analyze_ts_tool(name_val, desc_resolved, desc_src, schema, schema_src, None, consts,
-                                            str(f.relative_to(root)), line))
+                                            f.relative_to(root).as_posix(), line))
             break
     return out

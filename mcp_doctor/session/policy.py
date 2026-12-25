@@ -113,7 +113,7 @@ class Policy:
     @classmethod
     def load(cls, path: str | Path) -> "Policy":
         try:
-            data = json.loads(Path(path).read_text())
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise PolicyError(f"{path} is not valid JSON: {exc}") from exc
         return cls.from_dict(data)

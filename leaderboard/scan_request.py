@@ -307,7 +307,7 @@ def handle(body: str) -> tuple[str, dict]:
 
 def main() -> int:
     comment, outcome = handle(os.environ.get("ISSUE_BODY", ""))
-    Path(os.environ.get("COMMENT_FILE", "scan-comment.md")).write_text(comment)
+    Path(os.environ.get("COMMENT_FILE", "scan-comment.md")).write_text(comment, encoding="utf-8")
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a") as fh:
