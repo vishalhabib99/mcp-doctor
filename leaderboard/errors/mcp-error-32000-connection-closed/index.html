@@ -52,8 +52,8 @@
     </section>
     <section id="later">
       <h2>If it closes later, during a tool call</h2>
-      <p>The server started, then crashed. <code>checkup</code> doesn't call tools, so it can say OK here. Look in the app's MCP log for the last line before it stopped. In Claude Code, this shows it while you repeat the call:</p>
-      <pre class="badge-snippet">claude --debug=mcp</pre>
+      <p>The server started, then crashed. <code>checkup</code> doesn't call tools, so it can say OK here. Look in the app's MCP log for the last line before it stopped. Claude Code can save its log to a file. Start it like this, then repeat the call:</p>
+      <pre class="badge-snippet">claude --debug-file mcp.log</pre>
       <p>Then report it to the server's maintainer with that line and the tool's name.</p>
     </section>
     <section id="number">
