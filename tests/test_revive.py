@@ -28,7 +28,7 @@ def world(monkeypatch):
     calls = []
 
     def setup(answer, version="1.0", latest="1.0", commands=("t", "thefuck"), default=15, needs=None):
-        def run(argv, timeout):
+        def run(argv, timeout, extra=None):
             minor = re.search(r"--python 3\.(\d+)", " ".join(argv))
             minor = int(minor[1]) if minor else default
             result = answer(minor, [argv[i + 1] for i, a in enumerate(argv) if a == "--with"])
@@ -83,6 +83,48 @@ def test_it_does_not_go_round_in_circles(world):
     assert main(["revive", "t"]) == 1 and len(calls) == 2
 
 
+def test_a_name_python_310_dropped_goes_to_39_with_a_warning(world, capsys):
+    error = crash("ImportError: cannot import name 'MutableMapping' from 'collections' (/x/collections/__init__.py)")
+    calls = world(lambda minor, added: (0, "") if minor == 9 else error)
+    assert main(["revive", "t"]) == 0 and len(calls) == 2
+    out = capsys.readouterr().out
+    assert "--python 3.9 t" in out and "Python 3.9 no longer gets security fixes" in out
+
+
+FUTURE = (1, '  File "ranger", line 28\nSyntaxError: from __future__ imports must occur at the beginning of the file\n')
+
+
+def test_a_script_only_uvx_breaks_is_checked_installed(world, monkeypatch, capsys):
+    world(lambda minor, added: FUTURE)
+    monkeypatch.setattr(revive, "_help_installed", lambda *a: revive.Try("starts"))
+    assert main(["revive", "t"]) == 0
+    out = capsys.readouterr().out
+    assert "WORKS  t 1.0 starts with this:" in out and "uv tool install t\n" in out and "crashes when run with uvx" in out
+
+
+def test_a_script_that_fails_installed_too_is_broken(world, monkeypatch, capsys):
+    world(lambda minor, added: FUTURE)
+    monkeypatch.setattr(revive, "_help_installed", lambda *a: revive.Try("broken", "SyntaxError"))
+    assert main(["revive", "t"]) == 1 and "Not repaired: SyntaxError: from __future__" in capsys.readouterr().out
+
+
+def test_the_trial_install_stays_out_of_the_users_tools(monkeypatch):
+    seen = []
+
+    def run(argv, timeout, extra=None):
+        seen.append((argv, extra))
+        if argv[0] == "uv":
+            os.makedirs(extra["UV_TOOL_BIN_DIR"])
+            tool = os.path.join(extra["UV_TOOL_BIN_DIR"], "t.exe" if os.name == "nt" else "t")
+            open(tool, "w").close()
+            os.chmod(tool, 0o755)
+        return 0, ""
+    monkeypatch.setattr(revive, "_run", run)
+    assert revive._help_installed(["--python", "3.12"], "t", "t", 5).state == "starts"
+    assert seen[0][0] == ["uv", "tool", "install", "--python", "3.12", "t"]
+    assert len({os.path.dirname(e["UV_TOOL_DIR"]) for _, e in seen}) == 1 and not os.path.exists(seen[0][1]["UV_TOOL_DIR"])
+
+
 def test_a_tool_that_works_is_left_alone(world, capsys):
     calls = world(lambda minor, added: (0, "usage"))
     assert main(["revive", "t", "--yes"]) == 0 and len(calls) == 1
@@ -93,6 +135,9 @@ def test_an_old_release_is_never_passed_off_as_the_latest(world, capsys):
     world(lambda minor, added: (0, ""), version="0.1", latest="2.0", needs=">=3.16")
     assert main(["revive", "t"]) == 0
     assert "isn't the latest version, which is 2.0 and needs Python >=3.16." in capsys.readouterr().out
+    world(lambda minor, added: (0, ""), version="0.1", latest="2.0", needs=">=2.6")
+    assert main(["revive", "t"]) == 0
+    assert "which is 2.0.\n" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("code,text,state", [
@@ -104,6 +149,7 @@ def test_an_old_release_is_never_passed_off_as_the_latest(world, capsys):
     (-11, "", "broken"),
     (139, "", "broken"),
     (3221225477, "", "broken"),
+    (1, "  File \"x\", line 3\nSyntaxError: invalid syntax", "broken"),
     (1, "Something went wrong", "unsure"),
     (None, "", "unsure"),
 ])
@@ -136,13 +182,13 @@ def test_a_tool_that_needs_a_newer_python_gets_one(world, capsys):
 def test_an_older_default_python_is_not_swapped_for_a_newer_one(world):
     calls = world(lambda minor, added: BUILD, default=12)
     assert main(["revive", "t"]) == 1
-    assert [a for c in calls for a in c if a.startswith("3.")] == ["3.11", "3.10"]
+    assert [a for c in calls for a in c if a.startswith("3.")] == ["3.11", "3.10", "3.9"]
 
 
 def test_the_packages_own_command_is_tested(world, monkeypatch, capsys):
     world(lambda minor, added: (0, ""), commands=["sgpt"])
     real, seen = revive._run, []
-    monkeypatch.setattr(revive, "_run", lambda argv, t: seen.append(argv) or real(argv, t))
+    monkeypatch.setattr(revive, "_run", lambda argv, t, extra=None: seen.append(argv) or real(argv, t, extra))
     assert main(["revive", "shell-gpt"]) == 0 and seen[-1][-2:] == ["sgpt", "--help"]
     assert "(its command is `sgpt`)" in capsys.readouterr().out
 
