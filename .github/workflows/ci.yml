@@ -36,8 +36,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install -e . pytest
-      - run: pytest -q tests/test_checkup.py tests/test_repair.py tests/test_slim.py
+      - run: pip install -e '.[dev]'
+      - run: pytest -q -n auto
 
   action-runtime:
     # The Action itself, with `run:` set: installs the runtime extra, fuzzes a
