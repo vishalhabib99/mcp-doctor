@@ -125,10 +125,14 @@ def _load(path: Path) -> dict:
     return _parse_config(path.read_text(encoding="utf-8-sig"), path.suffix)
 
 
-def _claude_code_rejects(path: Path) -> int | None:
-    """The line where Claude Code stops reading its own config. Unlike VS Code, it takes no comments or trailing commas."""
+# Configs whose app takes no comments or trailing commas, unlike VS Code. Add an app only once that's confirmed.
+STRICT_JSON = {".mcp.json": "Claude Code", ".claude.json": "Claude Code", "claude_desktop_config.json": "Claude Desktop"}
+
+
+def _strict_app_rejects(path: Path) -> int | None:
+    """The line where the app that owns this config stops reading it."""
     text = path.read_text(encoding="utf-8-sig")
-    if path.name not in (".mcp.json", ".claude.json") or not text.strip():
+    if path.name not in STRICT_JSON or not text.strip():
         return None
     try:
         json.loads(text)
@@ -1225,9 +1229,9 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             try:
                 servers += read_servers(app, path, cwd)
-                line = _claude_code_rejects(path)
+                line = _strict_app_rejects(path)
                 if line:
-                    note(f"warning: Claude Code can't read {path}, near line {line}, so it loads none of the servers "
+                    note(f"warning: {STRICT_JSON[path.name]} can't read {path}, near line {line}, so it loads none of the servers "
                          "in it. Remove any comments and trailing commas.")
             except (OSError, ValueError) as e:
                 failed = True
