@@ -138,6 +138,10 @@ def _strict_app_rejects(path: Path) -> int | None:
         json.loads(text)
     except json.JSONDecodeError as e:
         return e.lineno
+    # Python reads these three values, but they aren't JSON. Strings are matched first, to skip them.
+    for m in re.finditer(r'"(?:\\.|[^"\\])*"|(NaN|-?Infinity)', text):
+        if m[1]:
+            return text.count("\n", 0, m.start()) + 1
     return None
 
 
@@ -1232,7 +1236,7 @@ def main(argv: list[str] | None = None) -> int:
                 line = _strict_app_rejects(path)
                 if line:
                     note(f"warning: {STRICT_JSON[path.name]} can't read {path}, near line {line}, so it loads none of the servers "
-                         "in it. Remove any comments and trailing commas.")
+                         "in it. Remove any comments, trailing commas, and NaN or Infinity values.")
             except (OSError, ValueError) as e:
                 failed = True
                 # A parser's message can quote the file, so give only the position.
