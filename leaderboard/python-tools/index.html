@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Python tool crashes on start? Commands that get 6 popular ones running</title>
+  <meta name="description" content="Exact errors and tested fixes for thefuck, pgcli, shell-gpt, hug, oterm and pyatv on a fresh install, including No module named &#x27;distutils&#x27;, &#x27;click&#x27; and &#x27;cgi&#x27;.">
+  <meta property="og:title" content="Python tool crashes on start? Commands that get 6 popular ones running">
+  <meta property="og:description" content="Exact errors and tested fixes for thefuck, pgcli, shell-gpt, hug, oterm and pyatv on a fresh install, including No module named &#x27;distutils&#x27;, &#x27;click&#x27; and &#x27;cgi&#x27;.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vishalhabib99.github.io/mcp-doctor/python-tools/">
+  <link rel="canonical" href="https://vishalhabib99.github.io/mcp-doctor/python-tools/">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="page-header">
+    <h1>Python tool crashes on start? Commands that get 6 popular ones running</h1>
+    <p class="tagline">Each of these failed on a fresh install in our test. Here is the error, and a command that starts the tool.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>A different tool?</h2>
+      <p>This tries other Python versions and missing packages, then gives you a command that starts it:</p>
+      <pre class="badge-snippet">uvx mcp-server-lint@latest revive TOOL-NAME</pre>
+      <p>It needs <a href="https://docs.astral.sh/uv">uv</a>, and so do the commands below. <a href="https://github.com/vishalhabib99/mcp-doctor#revive">How revive works, and what it won't do</a>.</p>
+      <ul>
+      <li><a href="#thefuck">thefuck: No module named 'distutils'</a></li>
+      <li><a href="#pgcli">pgcli: no pq wrapper available</a></li>
+      <li><a href="#shell-gpt">shell-gpt (sgpt): No module named 'click'</a></li>
+      <li><a href="#hug">hug: No module named 'cgi'</a></li>
+      <li><a href="#oterm">oterm: can't be built on Python 3.15</a></li>
+      <li><a href="#pyatv">pyatv (atvremote): There is no current event loop</a></li>
+      </ul>
+    </section>
+
+    <section id="thefuck">
+      <h2>thefuck: No module named 'distutils'</h2>
+      <pre class="badge-snippet">ModuleNotFoundError: No module named 'distutils'</pre>
+      <p><strong>Why:</strong> Python 3.12 removed <code>distutils</code>, which thefuck uses. It crashed on Python 3.12, 3.13, 3.14 and 3.15.</p>
+      <p><strong>Fix:</strong></p>
+      <pre class="badge-snippet">uv tool install --python 3.11 thefuck</pre>
+      <p>Tested with <a href="https://github.com/nvbn/thefuck">thefuck</a> 3.32. It also corrected <code>git brnch</code> to <code>git branch</code>.</p>
+    </section>
+    <section id="pgcli">
+      <h2>pgcli: no pq wrapper available</h2>
+      <pre class="badge-snippet">ImportError: no pq wrapper available.</pre>
+      <p><strong>Why:</strong> pgcli needs PostgreSQL's client library, <code>libpq</code>, and the Mac we tested on doesn't have it. If yours does, you may not see this.</p>
+      <p><strong>Fix:</strong></p>
+      <pre class="badge-snippet">uv tool install --with 'psycopg[binary]' pgcli</pre>
+      <p>Tested with <a href="https://github.com/dbcli/pgcli">pgcli</a> 4.7.1. This adds a copy of <code>libpq</code> just for pgcli. It also got as far as trying to connect; we didn't test it with a real database.</p>
+    </section>
+    <section id="shell-gpt">
+      <h2>shell-gpt (sgpt): No module named 'click'</h2>
+      <pre class="badge-snippet">ModuleNotFoundError: No module named 'click'</pre>
+      <p><strong>Why:</strong> shell-gpt uses the <code>click</code> package, but a fresh install doesn't include it. It crashed on Python 3.12, 3.13, 3.14 and 3.15.</p>
+      <p><strong>Fix:</strong></p>
+      <pre class="badge-snippet">uv tool install --with click shell-gpt</pre>
+      <p>Tested with <a href="https://github.com/TheR1D/shell_gpt">shell-gpt</a> 1.5.1. It got as far as asking for an OpenAI API key; we didn't enter one.</p>
+    </section>
+    <section id="hug">
+      <h2>hug: No module named 'cgi'</h2>
+      <pre class="badge-snippet">ModuleNotFoundError: No module named 'cgi'
+ModuleNotFoundError: No module named 'distutils'</pre>
+      <p><strong>Why:</strong> Python 3.13 removed <code>cgi</code>, and Python 3.12 removed <code>distutils</code>. hug uses both, so the error depends on your Python version.</p>
+      <p><strong>Fix:</strong></p>
+      <pre class="badge-snippet">uv tool install --python 3.11 hug</pre>
+      <p>Tested with <a href="https://github.com/hugapi/hug">hug</a> 2.6.1. It also ran a small hug command.</p>
+    </section>
+    <section id="oterm">
+      <h2>oterm: can't be built on Python 3.15</h2>
+      <pre class="badge-snippet">error: the configured Python version (3.15) is newer than PyO3's maximum supported version (3.14)</pre>
+      <p><strong>Why:</strong> One of the packages oterm uses, <code>textual-speedups</code>, can't be built on Python 3.15 yet. oterm started normally on 3.12, 3.13 and 3.14.</p>
+      <p><strong>Fix:</strong></p>
+      <pre class="badge-snippet">uv tool install --python 3.14 oterm</pre>
+      <p>Tested with <a href="https://github.com/ggozad/oterm">oterm</a> 0.26.1.</p>
+    </section>
+    <section id="pyatv">
+      <h2>pyatv (atvremote): There is no current event loop</h2>
+      <pre class="badge-snippet">RuntimeError: There is no current event loop in thread 'MainThread'.</pre>
+      <p><strong>Why:</strong> Python 3.14 stopped creating an event loop by itself, and pyatv relies on it. It crashed on Python 3.14 and 3.15, and started on 3.12 and 3.13.</p>
+      <p><strong>Fix:</strong></p>
+      <pre class="badge-snippet">uv tool install --python 3.13 pyatv</pre>
+      <p>Tested with <a href="https://github.com/postlund/pyatv">pyatv</a> 0.18.0. <code>atvremote scan</code> ran too.</p>
+    </section>
+
+    <section>
+      <h2>How we tested</h2>
+      <p>On December 24, 2026, on macOS 26.4 (Apple silicon) with uv 0.13.0 and Python 3.12 to 3.15. A fresh install means running the tool with <code>uvx</code>. Your system may behave differently, and a newer release of a tool may already fix its error.</p>
+      <p><code>revive</code> found each fix. It only checks that <code>--help</code> runs, so other parts of a tool may still fail. Anything else we tried is listed with the tool.</p>
+      <p>Is one of these out of date? <a href="https://github.com/vishalhabib99/mcp-doctor/issues/new?template=bug.yml">Tell us</a>.</p>
+    </section>
+  </main>
+
+  <footer class="page-footer">
+    <p><a href="../">mcp-doctor</a> · <a href="../errors/">Common errors and fixes</a> · <a href="../fresh-installs/">Which MCP servers fail today</a> · <a href="https://github.com/vishalhabib99/mcp-doctor">GitHub</a></p>
+  </footer>
+</body>
+</html>
