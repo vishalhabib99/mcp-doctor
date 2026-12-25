@@ -7,9 +7,7 @@ duration comes from an actual wall-clock measurement, and
 test_fixture_slow_tool_is_flagged_end_to_end below for proof it flows
 through build_report correctly against a real running server."""
 
-import os
 import sys
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -292,13 +290,11 @@ def test_concurrency_timeout_is_flagged_same_as_crash():
 
 
 @pytest.fixture(scope="module")
-def concurrency_report():
+def concurrency_report(tmp_path_factory):
     import asyncio
 
-    lock_path = os.path.join(tempfile.gettempdir(), "mcp_fuzz_fixture_concurrency_lock")
-    if os.path.exists(lock_path):
-        os.remove(lock_path)  # stale lock from a previous crashed run
-    return asyncio.run(run_fuzz(sys.executable, [FIXTURE_SERVER], timeout=5.0, concurrency=5))
+    lock = str(tmp_path_factory.mktemp("lock") / "lock")  # shared by this run's servers only
+    return asyncio.run(run_fuzz(sys.executable, [FIXTURE_SERVER, lock], timeout=5.0, concurrency=5))
 
 
 def test_fixture_racy_tool_is_flagged_under_real_concurrency(concurrency_report):

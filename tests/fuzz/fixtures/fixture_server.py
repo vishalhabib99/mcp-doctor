@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import tempfile
 import time
 import uuid
@@ -93,7 +94,11 @@ def bloated_but_fine(value: str) -> str:
     return value * 10000
 
 
-_LOCK_PATH = os.path.join(tempfile.gettempdir(), "mcp_fuzz_fixture_concurrency_lock")
+# Servers started with the same path as an argument share the lock, which is what
+# the concurrency test needs. Without one, each process has its own, so tests
+# running in parallel don't trip over each other.
+_LOCK_PATH = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+    tempfile.gettempdir(), f"mcp_fuzz_fixture_concurrency_lock_{os.getpid()}")
 
 
 @server.tool(annotations=READ_ONLY)
