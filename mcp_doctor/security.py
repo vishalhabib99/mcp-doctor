@@ -270,7 +270,8 @@ _UNSAFE_DESERIALIZATION_PATTERNS = [
 _YAML_LOAD = re.compile(r"\byaml\.load\s*\(")
 _YAML_SAFE_LOADER = re.compile(
     r"Loader\s*=\s*yaml\.(?:C?SafeLoader)\b"
-    r"|yaml\.load\s*\([^)]*,\s*yaml\.C?SafeLoader\b"
+    # The first argument can hold calls of its own, like open(os.path.join(a, b)).
+    r"|yaml\.load\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*,\s*yaml\.C?SafeLoader\b"
 )
 
 

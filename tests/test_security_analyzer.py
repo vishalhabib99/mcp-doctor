@@ -1,6 +1,9 @@
 from pathlib import Path
 from textwrap import dedent
 
+import pytest
+
+from mcp_doctor import security
 from mcp_doctor.analyzer import analyze_repo
 
 CLEAN_FILES = {
@@ -481,6 +484,18 @@ def test_yaml_load_with_positional_safe_loader_is_not_flagged(tmp_path):
     report = analyze_repo(tmp_path)
     checks = {i.check for i in report.repo_issues}
     assert "unsafe_deserialization" not in checks
+
+
+@pytest.mark.parametrize("call, flagged", [
+    ("yaml.load(f.read(), yaml.SafeLoader)", False),
+    ("yaml.load(open(os.path.join(a, b)), yaml.CSafeLoader)", False),
+    ("yaml.load(f.read(), yaml.Loader)", True),
+    ("yaml.load(f.read())", True),
+    ("use(yaml.load(f.read()), yaml.SafeLoader)", True),  # the loader belongs to another call
+])
+def test_a_yaml_loader_is_found_after_an_argument_with_calls(tmp_path, call, flagged):
+    write(tmp_path, "server.py", f"import os, yaml\nx = {call}\n")
+    assert bool(security.scan_unsafe_deserialization([tmp_path / "server.py"], tmp_path)) == flagged
 
 
 def test_yaml_load_with_csafe_loader_is_not_flagged(tmp_path):
