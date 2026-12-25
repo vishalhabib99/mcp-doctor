@@ -683,6 +683,19 @@ def _last_python(text: str) -> tuple[str, int] | None:
     return None
 
 
+# What a server written for mcp 1.x says when it gets mcp 2.x.
+MCP2_CRASH = re.compile(
+    r"No module named '?mcp\.server\.fastmcp|cannot import name 'FastMCP' from 'mcp"
+    r"|AttributeError: 'Server' object has no attribute '(?:(?:list|call)_tools?|(?:list|get)_prompts?"
+    r"|list_resource_templates|(?:list|read|subscribe|unsubscribe)_resources?|set_logging_level"
+    r"|progress_notification|completion)'")
+# Modules that fastmcp has from 2.1 to 3.4 but not in 4 (compared 2026-12-24). Newer ones, like
+# server.tasks from 2.14, are left out: they are also missing when fastmcp is too old.
+FASTMCP4_CRASH = re.compile(
+    r"No module named '?fastmcp\.(?:tools\.tool|prompts\.prompt|resources\.resource"
+    r"|server\.(?:openapi|proxy))\b(?!.*is not a package)")
+
+
 def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False) -> Failure:
     """Turn a failed start into a cause and a fix. Falls back to the server's own last line."""
     if re.search(r"EADDRINUSE|[Aa]ddress already in use", text):
@@ -691,16 +704,22 @@ def explain_stderr(text: str, server: Server, what: str, timed_out: bool = False
     uvx = os.path.basename(server.command or "") in ("uvx", "uvx.exe")
     # A Python the user picked is theirs to change.
     own_python = uvx and _picks_python(server.args)
-    if re.search(r"No module named '?mcp\.server\.fastmcp|cannot import name 'FastMCP' from 'mcp"
-                 r"|AttributeError: 'Server' object has no attribute '(?:(?:list|call)_tools?|(?:list|get)_prompts?"
-                 r"|list_resource_templates|(?:list|read|subscribe|unsubscribe)_resources?|set_logging_level"
-                 r"|progress_notification|completion)'", text):
+    if MCP2_CRASH.search(text):
         if uvx:
             fix = 'add `"--with", "mcp<2"` to the start of `args`, and tell the maintainer'
         else:
             fix = "install `mcp<2` in the server's environment, and tell the maintainer"
         return Failure(BROKEN, "it was written for mcp 1.x but got mcp 2.x, so it crashes on start", fix,
                        ["--with", "mcp<2"] if uvx else None)
+    if FASTMCP4_CRASH.search(text):
+        if uvx:
+            fix = 'add `"--with", "fastmcp<4"` to the start of `args`, and tell the maintainer'
+        else:
+            fix = "install `fastmcp<4` in the server's environment, and tell the maintainer"
+        cause = "it was written for an older version of fastmcp, a library it uses, but got fastmcp 4" if uvx else \
+            "fastmcp, a library it uses, lacks a module it needs, usually because it was written for an older version and got fastmcp 4"
+        return Failure(BROKEN, f"{cause}, so it crashes on start", fix,
+                       ["--with", "fastmcp<4"] if uvx else None)
     # mcp up to 1.21.0 imports a private pydantic function that pydantic 2.14 removed.
     if re.search(r"cannot import name '?eval_type_backport'? from '?pydantic", text):
         if uvx:
