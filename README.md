@@ -231,7 +231,7 @@ mcp-doctor . --diff --llm         # same patch, with parameter docs drafted by a
 `--fix` only touches what's safe to fix without human judgment:
 
 - **`None` defaults typed nullable:** `name: str = None` becomes `name: str | None = None` (or `Optional[str]` when the file already imports `Optional`); inside `Annotated[...]` only the type is wrapped. This is the bug behind the [telegram-mcp](https://github.com/chigwell/telegram-mcp/pull/266) and [davinci-resolve-mcp](https://github.com/samuelgursky/davinci-resolve-mcp/pull/274) fixes. On 47 real servers it fixed all 42 flagged tools (69 parameters), and on the three repos with a hand-written PR for the same bug, it produced exactly the same type changes.
-- **Missing parameter docs:** a tool with no parameter docs gets an `Args:` section with `TODO: describe this parameter.` placeholders; a tool with a Google-style `Args:` section that leaves some out gets the missing names appended to it. A name already mentioned in the section in a form the scanner can't parse (`color_from / color_to: ...`) is left for a human rather than duplicated.
+- **Missing parameter docs:** a tool with no parameter docs gets an `Args:` section with `TODO: describe this parameter.` placeholders; a tool with a partial Google-style `Args:` section or Sphinx `:param name:` fields gets the missing names in the same style. A name already mentioned in the section in a form the scanner can't parse (`color_from / color_to: ...`) is left for a human rather than duplicated.
 - **Bare `except:`** narrowed to `except Exception:`.
 
 **`--llm` (opt-in, local):** with `--diff` or `--fix`, the `Args:` entries get real descriptions instead of `TODO` placeholders. What the code proves is written by rule: the values of a `Literal[...]` or same-file `Enum`, and a constant default. A local model ([Ollama](https://ollama.com), default `qwen3:8b`; `--llm-model` or `MCP_DOCTOR_LLM_MODEL` to change it, `OLLAMA_HOST` for the server) reads only the tool's own function and writes what the parameter is for. When an agent would need a format the code doesn't show, the entry says `TODO: state the expected format.` instead of a guess. Nothing leaves your machine. Review the diff before you commit: before building it, qwen3:8b was right on 18 of 20 real undocumented parameters, and on 4 more servers (34 parameters, 2 minutes on a laptop) it got 32 right; the misses were plausible-sounding behavior the code doesn't show.
@@ -246,7 +246,7 @@ $ mcp-doctor . --diff --llm
 
 *(A real run on [mcp-server-for-revit-python](https://github.com/mcp-servers-for-revit/mcp-server-for-revit-python). `ctx` is the SDK's injected `Context`, which an agent never sees, so the model isn't asked about it.)*
 
-Without `--llm`, it never fabricates a real description, guesses at an untyped parameter's type, wraps a function body in try/except, or merges into a `:param:` or NumPy docstring. Every patched file is re-parsed before it's written.
+Without `--llm`, it never fabricates a real description, guesses at an untyped parameter's type, wraps a function body in try/except, or merges into NumPy or mixed-style parameter documentation. Every patched file is re-parsed before it's written.
 
 <a id="schemacontract-diff--catch-a-breaking-change-between-releases"></a>
 
