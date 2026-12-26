@@ -5,20 +5,20 @@ mechanically, without human judgment:
 - a missing ``Args:`` docstring section stubbed in for a tool whose params
   have *no* documentation at all (docstring or ``Field(description=...)``)
 - the undocumented params of a tool that already has a Google-style
-  ``Args:`` section appended to the end of that section
+  ``Args:`` section or Sphinx ``:param:`` fields, added in the same style
 - a param that defaults to ``None`` but is typed as a bare non-nullable type
   (``name: str = None``) re-typed as ``str | None``, or ``Optional[str]`` when
   the file already imports ``Optional`` from typing; inside ``Annotated[...]``
   only the first element is wrapped, so the metadata stays put
 
-With ``--llm`` (``llm_docs.Drafter``), the ``Args:`` entries get drafted
+With ``--llm`` (``llm_docs.Drafter``), the parameter entries get drafted
 descriptions instead of TODO placeholders; without it nothing is written
 that a person didn't.
 
 Deliberately does not touch: missing/short descriptions (can't fabricate
 real intent), untyped parameters (can't infer real types), wrapping a
-function body in try/except (too invasive to do safely), or a partial
-``:param:``/NumPy docstring (only the Google ``Args:`` layout is merged into).
+function body in try/except (too invasive to do safely), or partial
+NumPy and mixed-style parameter documentation.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING
 from .analyzer import (
     Report,
     ToolFinding,
+    _ARGS_HEADING,
     _annotation_base_name,
     _annotation_rejects_none,
     _field_call_has_description,
@@ -86,7 +87,7 @@ def _find_function_at_line(tree: ast.Module, lineno: int) -> ast.FunctionDef | a
 def _fully_undocumented_args(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> list[str] | None:
     """Names of every param, if none of them have any documentation at all
     (an Args:, :param: or NumPy Parameters section, or Field(description=...)); None if some do
-    (partial docs — too risky to merge, so this fix skips it)."""
+    (partial docs are handled by _append_to_args_section)."""
     all_args = fn.args.args
     args = [a for a in all_args if a.arg not in ("self", "cls")]
     if not args:
@@ -278,6 +279,37 @@ def _missing_from_partial_docs(finding: ToolFinding) -> list[str]:
     return []
 
 
+def _append_sphinx_fields(
+    lines: list[str], start: int, end: int, arg_names: list[str], texts: dict[str, str],
+) -> bool:
+    """Extend one unambiguous field list, keeping continuations with their fields."""
+    if not _CLOSING_QUOTE_ONLY.match(lines[end]):
+        return False
+    indent = _indent_of(lines[start])
+    last = None
+    for i in range(start + 1, end):
+        line = lines[i]
+        if not line.strip():
+            continue
+        if re.match(r":param\s", line.lstrip()):
+            if _indent_of(line) != indent or not re.match(r":param\s+(?:[\w.]+\s+)?\w+:", line.strip()):
+                return False
+            last = i
+        elif last is not None:
+            if len(_indent_of(line)) > len(indent) or line.startswith(indent + ":type "):
+                last = i
+            else:
+                break
+    if last is None:
+        return False
+    if any(re.search(r":param\s", line) for line in lines[last + 1:end]):
+        return False  # separate field lists
+    lines[last + 1:last + 1] = [
+        f"{indent}:param {name}: {texts.get(name, _STUB_TEXT)}\n" for name in arg_names
+    ]
+    return True
+
+
 def _append_to_args_section(
     lines: list[str], fn: ast.FunctionDef | ast.AsyncFunctionDef, arg_names: list[str],
     texts: dict[str, str] | None = None,
@@ -289,6 +321,14 @@ def _append_to_args_section(
         return False
     start_idx = doc_expr.lineno - 1
     end_idx = doc_expr.end_lineno - 1
+    docstring = doc_expr.value.value
+    if _get_numpy_documented_params(docstring):
+        return False  # don't merge NumPy sections or mixed styles
+    if _get_sphinx_documented_params(docstring):
+        if any(_ARGS_HEADING.match(line.strip()) for line in docstring.splitlines()):
+            return False
+        return _append_sphinx_fields(lines, start_idx, end_idx, arg_names, texts or {})
+
     headings = [i for i in range(start_idx + 1, end_idx) if _GOOGLE_ARGS_HEADING.match(lines[i])]
     if len(headings) != 1:
         return False  # none, or two Args: sections — ambiguous, leave it to a human
@@ -332,12 +372,12 @@ def plan_fixes(
 ) -> dict[str, tuple[str, str]]:
     """Compute the safe subset of fixes without writing anything. Returns
     {relative path: (original source, fixed source)} for each file that
-    would change. ``doc_stubs=False`` leaves out the ``Args:`` entries, which
+    would change. ``doc_stubs=False`` leaves out the parameter entries, which
     are TODO placeholders a person still has to write. ``only`` limits the
     fixes to those kinds (see ``FIX_KINDS``), so one upstream PR can carry
     one kind of fix. Parameters left alone on purpose are appended to
     ``skipped`` as "file: function.param". A ``drafter`` (``--llm``) writes
-    each ``Args:`` entry's text in place of the TODO placeholder."""
+    each parameter entry's text in place of the TODO placeholder."""
     kinds = frozenset(FIX_KINDS) if only is None else only
     doc_stubs = doc_stubs and "args-stub" in kinds
     planned: dict[str, tuple[str, str]] = {}

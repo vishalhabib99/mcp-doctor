@@ -405,7 +405,7 @@ def test_partial_args_section_gets_missing_entries(tmp_path):
     assert not any(i.check == "param_docs" for i in after.issues)
 
 
-def test_partial_sphinx_docs_left_alone(tmp_path):
+def test_partial_sphinx_docs_preserve_fields_and_continuations(tmp_path):
     write(tmp_path, "server.py", """
         from mcp.server.fastmcp import FastMCP
         mcp = FastMCP("x")
@@ -415,16 +415,69 @@ def test_partial_sphinx_docs_left_alone(tmp_path):
             \"\"\"Get the forecast.
 
             :param city: City name.
+                Include the country if needed.
+            :type city: str
+            :returns: The forecast.
             \"\"\"
-            try:
-                return city
-            except ValueError as e:
-                return str(e)
+            return city
         """)
 
-    original = (tmp_path / "server.py").read_text(encoding="utf-8")
-    assert apply_fixes(tmp_path, analyze_repo(tmp_path)) == []
-    assert (tmp_path / "server.py").read_text(encoding="utf-8") == original
+    path = tmp_path / "server.py"
+    original = path.read_text(encoding="utf-8")
+    assert apply_fixes(tmp_path, analyze_repo(tmp_path)) == ["server.py"]
+    assert path.read_text(encoding="utf-8") == original.replace(
+        "    :returns:", "    :param days: TODO: describe this parameter.\n    :returns:"
+    )
+    after = analyze_repo(tmp_path)
+    assert not any(i.check == "param_docs" for i in after.tools[0].issues)
+    assert apply_fixes(tmp_path, after) == []
+
+
+def test_partial_sphinx_docs_add_multiple_entries(tmp_path):
+    path = write(tmp_path, "server.py", '''
+        from mcp.server.fastmcp import FastMCP
+        mcp = FastMCP("x")
+
+        @mcp.tool()
+        def run(city: str, days: int, units: str) -> str:
+            """Get the forecast.
+
+            :param str city: City name.
+            """
+            return city
+        ''')
+    assert apply_fixes(tmp_path, analyze_repo(tmp_path)) == ["server.py"]
+    assert (
+        "    :param str city: City name.\n"
+        "    :param days: TODO: describe this parameter.\n"
+        "    :param units: TODO: describe this parameter.\n"
+    ) in path.read_text(encoding="utf-8")
+
+
+def test_partial_sphinx_docs_skip_mixed_or_ambiguous_layouts(tmp_path):
+    for extra in (
+        "Args:\n    city: The city.",
+        "Parameters\n----------\ncity : str",
+        ":param days / units: Number and unit.",
+        "    :param city: Nested example.",
+    ):
+        server = write(tmp_path, "server.py", """
+            from mcp.server.fastmcp import FastMCP
+            mcp = FastMCP("x")
+
+            @mcp.tool()
+            def run(city: str, days: int, units: str) -> str:
+                \"\"\"Get the forecast.
+
+                :param city: City name.
+                EXTRA
+                \"\"\"
+                return city
+            """)
+        source = server.read_text(encoding="utf-8").replace("EXTRA", extra.replace("\n", "\n    "))
+        server.write_text(source, encoding="utf-8")
+        assert apply_fixes(tmp_path, analyze_repo(tmp_path)) == [], extra
+        assert server.read_text(encoding="utf-8") == source
 
 
 def test_diff_flag_prints_patch_and_changes_nothing(tmp_path):
