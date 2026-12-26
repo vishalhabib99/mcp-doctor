@@ -138,9 +138,25 @@ def test_configs_of_every_app_are_found_and_shared_servers_start_once(home, caps
             path.write_text(json.dumps({"mcpServers": {"shared": entry()}}))
     main(["checkup", "--list", "--json"])
     listed = {s["name"]: s["apps"] for s in json.loads(capsys.readouterr().out)}
-    assert listed["shared"] == ["Claude Code", "Claude Desktop", "Cursor", "VS Code", "Windsurf", "Kiro", "Gemini CLI", "Cline"]
+    assert listed["shared"] == ["Claude Code", "Claude Desktop", "Cursor", "VS Code", "Windsurf", "Kiro", "Gemini CLI", "Cline", "GitHub Copilot CLI"]
     if sys.version_info >= (3, 11):
         assert listed["codex-one"] == ["Codex"]
+
+
+def test_copilot_cli_config_is_read(home, capsys):
+    path = home / ".copilot" / "mcp-config.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"mcpServers": {
+        "local": {"type": "local", "command": "npx", "args": ["-y", "@playwright/mcp@latest"]},
+        "remote": {"type": "http", "url": "https://mcp.example.com/mcp"},
+    }}))
+    local, remote = checkup.read_servers("GitHub Copilot CLI", path)
+    assert (local.command, local.args, local.sse) == ("npx", ["-y", "@playwright/mcp@latest"], False)
+    assert (remote.url, remote.sse) == ("https://mcp.example.com/mcp", False)
+    main(["checkup", "--list", "--json"])
+    listed = {s["name"]: s["apps"] for s in json.loads(capsys.readouterr().out)}
+    assert listed["local"] == ["GitHub Copilot CLI"]
+    assert listed["remote"] == ["GitHub Copilot CLI"]
 
 
 def test_cline_remote_without_type_is_sse(tmp_path):
