@@ -102,6 +102,16 @@ def _app_data(home: Path) -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
 
 
+def _zed_settings(home: Path) -> Path:
+    """Zed keeps its settings in ~/.config/zed on macOS too, not in Application Support.
+    On Linux it follows XDG_CONFIG_HOME, and on Windows it uses %APPDATA%\\Zed.
+    https://github.com/zed-industries/zed/blob/main/docs/src/configuring-zed.md#user-settings"""
+    if os.name == "nt":
+        return Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming") / "Zed" / "settings.json"
+    base = home / ".config" if sys.platform == "darwin" else Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    return base / "zed" / "settings.json"
+
+
 def user_configs(home: Path) -> list[tuple[str, Path]]:
     app_data = _app_data(home)
     return [
@@ -116,6 +126,7 @@ def user_configs(home: Path) -> list[tuple[str, Path]]:
         ("Cline", Path(os.environ.get("CLINE_MCP_SETTINGS_PATH")
                        or home / ".cline" / "data" / "settings" / "cline_mcp_settings.json")),
         ("GitHub Copilot CLI", home / ".copilot" / "mcp-config.json"),
+        ("Zed", _zed_settings(home)),
     ]
 
 
@@ -275,7 +286,8 @@ def _unwrap_mcp_remote(server: Server) -> None:
 def read_servers(app: str, path: Path, cwd: str | None = None) -> list[Server]:
     data = _load(path)
     found = []
-    for table in ("mcpServers", "servers", "mcp_servers"):
+    # Zed lists its servers under context_servers in settings.json.
+    for table in ("mcpServers", "servers", "mcp_servers", "context_servers"):
         entries = data.get(table)
         if isinstance(entries, dict):
             found += [_parse_server(str(n), app, raw, cwd) for n, raw in entries.items()]
@@ -1341,7 +1353,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="mcp-doctor checkup",
         description="Check the MCP servers installed in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Kiro, "
-        "Gemini CLI, Codex, Cline and GitHub Copilot CLI, in Claude Code plugins, and in Claude Desktop extensions. Starts each one the way the app does, lists its tools, and says what's broken and "
+        "Gemini CLI, Codex, Cline, GitHub Copilot CLI and Zed, in Claude Code plugins, and in Claude Desktop extensions. Starts each one the way the app does, lists its tools, and says what's broken and "
         "how to fix it. Never calls a tool. Exits 1 if a server is broken.",
     )
     parser.add_argument("names", nargs="*", metavar="NAME", help="check only these servers (default: all)")
