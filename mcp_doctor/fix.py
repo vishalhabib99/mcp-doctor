@@ -298,6 +298,8 @@ def _append_sphinx_fields(
         elif last is not None:
             if len(_indent_of(line)) > len(indent) or line.startswith(indent + ":type "):
                 last = i
+            elif lines[i - 1].strip() and not line.lstrip().startswith(":"):
+                return False  # An unindented line may continue the description.
             else:
                 break
     if last is None:

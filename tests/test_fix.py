@@ -460,6 +460,7 @@ def test_partial_sphinx_docs_skip_mixed_or_ambiguous_layouts(tmp_path):
         "Parameters\n----------\ncity : str",
         ":param days / units: Number and unit.",
         "    :param city: Nested example.",
+        "and its country.\n:returns: x",
     ):
         server = write(tmp_path, "server.py", """
             from mcp.server.fastmcp import FastMCP
@@ -469,7 +470,7 @@ def test_partial_sphinx_docs_skip_mixed_or_ambiguous_layouts(tmp_path):
             def run(city: str, days: int, units: str) -> str:
                 \"\"\"Get the forecast.
 
-                :param city: City name.
+                :param city: City name
                 EXTRA
                 \"\"\"
                 return city
