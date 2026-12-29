@@ -647,6 +647,8 @@ New contributors are welcome, including first-time ones. You don't need to know 
 
 If mcp-doctor helped you, a star helps other people find it. You don't need to star it to contribute.
 
+Built by [Vishal Habib](https://github.com/vishalhabib99), AI Product Manager. Follow me on GitHub for new agent evals and guardrails.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
