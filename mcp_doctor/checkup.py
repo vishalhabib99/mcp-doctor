@@ -115,6 +115,7 @@ def user_configs(home: Path) -> list[tuple[str, Path]]:
         ("Codex", Path(os.environ.get("CODEX_HOME") or home / ".codex") / "config.toml"),
         ("Cline", Path(os.environ.get("CLINE_MCP_SETTINGS_PATH")
                        or home / ".cline" / "data" / "settings" / "cline_mcp_settings.json")),
+        ("GitHub Copilot CLI", home / ".copilot" / "mcp-config.json"),
     ]
 
 
@@ -1340,7 +1341,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="mcp-doctor checkup",
         description="Check the MCP servers installed in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Kiro, "
-        "Gemini CLI, Codex and Cline, in Claude Code plugins, and in Claude Desktop extensions. Starts each one the way the app does, lists its tools, and says what's broken and "
+        "Gemini CLI, Codex, Cline and GitHub Copilot CLI, in Claude Code plugins, and in Claude Desktop extensions. Starts each one the way the app does, lists its tools, and says what's broken and "
         "how to fix it. Never calls a tool. Exits 1 if a server is broken.",
     )
     parser.add_argument("names", nargs="*", metavar="NAME", help="check only these servers (default: all)")
