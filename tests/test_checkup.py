@@ -191,6 +191,8 @@ def test_zed_settings_path_follows_the_platform(home, monkeypatch):
         monkeypatch.setenv("APPDATA", str(home / "AppData"))
         assert checkup._zed_settings(home) == home / "AppData" / "Zed" / "settings.json"
         return
+    # CI has no macOS job: pin the platform so the XDG_CONFIG_HOME branch is tested everywhere.
+    monkeypatch.setattr(sys, "platform", "linux")
     assert checkup._zed_settings(home) == home / ".config" / "zed" / "settings.json"
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / "xdg"))
     assert checkup._zed_settings(home) == home / "xdg" / "zed" / "settings.json"

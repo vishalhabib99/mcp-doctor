@@ -200,6 +200,18 @@ def test_a_claude_code_folder_entry_is_repaired_in_place(home):
 
 
 @posix
+def test_a_zed_server_in_context_servers_is_repaired_in_place(home):
+    path = dict(checkup.user_configs(home))["Zed"]
+    path.parent.mkdir(parents=True)
+    entry = {"command": "uvx", "args": ["old"]}
+    path.write_text("// Zed's own settings\n" + json.dumps({"context_servers": {"s": entry}}, indent=2))
+    assert main(["checkup", "--fix", "--yes"]) == 0
+    text = path.read_text()
+    assert text.startswith("// Zed's own settings\n")
+    assert json.loads(text[text.index("{"):]) == {"context_servers": {"s": {**entry, "args": [*NEW, "old"]}}}
+
+
+@posix
 def test_a_server_added_with_clines_cli_is_repaired_in_place(home, monkeypatch):
     path = home / "cline.json"
     monkeypatch.setenv("CLINE_MCP_SETTINGS_PATH", str(path))

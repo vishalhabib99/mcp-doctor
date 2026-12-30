@@ -39,7 +39,7 @@ def prove(result, timeout: float):
 
 def _entries(app: str, data: dict, cwd: str | None):
     """Every server entry in a config, as (path to it, name, app label, folder, raw entry)."""
-    for table in ("mcpServers", "servers", "mcp_servers"):
+    for table in ("mcpServers", "servers", "mcp_servers", "context_servers"):
         if isinstance(data.get(table), dict):
             for name, raw in data[table].items():
                 nested = app == "Cline" and isinstance(raw, dict) and isinstance(raw.get("transport"), dict)
