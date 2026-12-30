@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-                mcp-doctor reads your server's code (Python, TypeScript, Go or Rust) and grades whether an agent can tell what each tool does, plus risky patterns an agent could reach. **Nothing in your repo is run.** A reply with your report usually arrives within a few minutes.
+        mcp-doctor reads your server's code (Python, TypeScript, Go or Rust) and grades whether an agent can tell what each tool does, plus risky patterns an agent could reach. **Nothing in your repo is run.** A reply with your report usually arrives within a few minutes.
 
         This issue is public, so security findings are reported as counts only. The reply includes the command to see the details on your own machine.
   - type: input
