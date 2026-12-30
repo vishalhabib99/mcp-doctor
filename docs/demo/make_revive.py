@@ -1,5 +1,5 @@
-"""Build docs/revive.svg from docs/demo/revive.txt: a real run of `mcp-doctor revive thefuck`
-on 2026-12-24, where uvx picks Python 3.15. The output is unchanged.
+"""Build docs/revive.svg from docs/demo/revive.txt: a real run of `mcp-doctor revive shell-gpt`
+on 2026-12-30, where uvx picks Python 3.15. The output is unchanged.
 
     python docs/demo/make_revive.py
 """
@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 W, LH, X, Y, CYCLE = 940, 24, 24, 88, 12.0
 FG, DIM, GREEN, RED = "#e6edf3", "#8b949e", "#3fb950", "#f85149"
 
-rows = [([("$ ", GREEN), ("mcp-doctor revive thefuck", FG)], 0.2)]
+rows = [([("$ ", GREEN), ("mcp-doctor revive shell-gpt", FG)], 0.2)]
 delay = 1.2
 for line in (HERE / "revive.txt").read_text().rstrip().splitlines():
     delay += 0.9 if line else 0
@@ -32,7 +32,7 @@ for i, (spans, delay) in enumerate(rows):
 H = Y + LH * len(rows)
 
 (HERE.parent / "revive.svg").write_text(f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img"
- aria-label="mcp-doctor revive finds that thefuck, which crashes on a new Python, starts on Python 3.11">
+ aria-label="mcp-doctor revive finds that shell-gpt, which crashes on a fresh install, starts once the click package is added">
 <style>
 text{{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:15px;white-space:pre}}
 {"".join(css)}
