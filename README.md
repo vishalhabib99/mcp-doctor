@@ -1,5 +1,7 @@
 # mcp-doctor
 
+**Evals and guardrails for AI agents and the MCP tools they call.** mcp-doctor finds what will break an agent, blocks the release, and repairs what it can. Maintainers at Google, Microsoft and IBM have merged fixes for [bugs it found](#bugs-it-found-in-projects-you-may-know). [Building a server or an agent? Start here](#building-an-mcp-server-or-an-agent).
+
 **Get broken tools running again.** Some popular Python command-line tools crash on a fresh install. `revive` finds a setup that works and gives you the command:
 
 ```bash
@@ -46,7 +48,7 @@ mcp-doctor flagged each of these, and the maintainers merged the fix:
 
 ## Building an MCP server or an agent?
 
-**Evals and guardrails for AI agents and the MCP tools they call.** Lint, fuzz and guard a server to catch what breaks the agent: in the code, before release, and on every live call.
+Lint, fuzz and guard a server to catch what breaks the agent: in the code, before release, and on every live call.
 
 An agent is only as reliable as the tools it calls, and most MCP servers ship unchecked: tools with no description, parameters the model has to guess, errors that crash the session, a "success" that never happened, a prompt injection that walks a secret out the door. mcp-doctor checks a server at every stage, from the first line of code to the live agent call. Python, TypeScript, Go and Rust; runs in CI, Claude Code, Codex and Cursor.
 
