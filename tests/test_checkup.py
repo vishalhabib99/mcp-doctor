@@ -134,11 +134,13 @@ def test_configs_of_every_app_are_found_and_shared_servers_start_once(home, caps
             path.write_text(f"[mcp_servers.codex-one]\ncommand = '{sys.executable}'\nargs = ['{FIXTURE}']\n")
         elif app == "VS Code":
             path.write_text('{ // comment\n "servers": {"shared": ' + json.dumps(entry()) + ',}, }')
+        elif app == "Zed":
+            path.write_text(json.dumps({"context_servers": {"shared": entry()}}))
         else:
             path.write_text(json.dumps({"mcpServers": {"shared": entry()}}))
     main(["checkup", "--list", "--json"])
     listed = {s["name"]: s["apps"] for s in json.loads(capsys.readouterr().out)}
-    assert listed["shared"] == ["Claude Code", "Claude Desktop", "Cursor", "VS Code", "Windsurf", "Kiro", "Gemini CLI", "Cline", "GitHub Copilot CLI"]
+    assert listed["shared"] == ["Claude Code", "Claude Desktop", "Cursor", "VS Code", "Windsurf", "Kiro", "Gemini CLI", "Cline", "GitHub Copilot CLI", "Zed"]
     if sys.version_info >= (3, 11):
         assert listed["codex-one"] == ["Codex"]
 
@@ -157,6 +159,46 @@ def test_copilot_cli_config_is_read(home, capsys):
     listed = {s["name"]: s["apps"] for s in json.loads(capsys.readouterr().out)}
     assert listed["local"] == ["GitHub Copilot CLI"]
     assert listed["remote"] == ["GitHub Copilot CLI"]
+
+
+def test_zed_context_servers_are_read(home, capsys):
+    path = dict(checkup.user_configs(home))["Zed"]
+    path.parent.mkdir(parents=True)
+    path.write_text("// Zed's own settings\n" + json.dumps({"context_servers": {
+        "local": {"command": "npx", "args": ["-y", "@playwright/mcp@latest"], "env": {"API_KEY": "secret-value-1234"}},
+        "remote": {"url": "https://mcp.example.com/mcp", "headers": {"Authorization": "Bearer token-abcdef123456"}},
+        # A server installed as a Zed extension has no command in settings.json.
+        "from-extension": {"source": "extension", "enabled": True},
+        "off": {"command": "uvx", "args": ["x"], "enabled": False},
+    }}))
+    found = {s.name: s for s in checkup.read_servers("Zed", path)}
+    assert (found["local"].command, found["local"].args, found["local"].env) == (
+        "npx", ["-y", "@playwright/mcp@latest"], {"API_KEY": "secret-value-1234"})
+    assert (found["remote"].url, found["remote"].headers) == (
+        "https://mcp.example.com/mcp", {"Authorization": "Bearer token-abcdef123456"})
+    assert found["from-extension"].command is None
+    assert "no command or url" in found["from-extension"].skip
+    assert "turned off" in found["off"].skip
+    main(["checkup", "--list", "--json"])
+    listed = {s["name"]: s["apps"] for s in json.loads(capsys.readouterr().out)}
+    assert listed["local"] == ["Zed"]
+    assert listed["remote"] == ["Zed"]
+    assert listed["from-extension"] == ["Zed"]
+
+
+def test_zed_settings_path_follows_the_platform(home, monkeypatch):
+    if os.name == "nt":
+        monkeypatch.setenv("APPDATA", str(home / "AppData"))
+        assert checkup._zed_settings(home) == home / "AppData" / "Zed" / "settings.json"
+        return
+    # CI has no macOS job: pin the platform so the XDG_CONFIG_HOME branch is tested everywhere.
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert checkup._zed_settings(home) == home / ".config" / "zed" / "settings.json"
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / "xdg"))
+    assert checkup._zed_settings(home) == home / "xdg" / "zed" / "settings.json"
+    # Zed uses ~/.config on macOS too, not ~/Library/Application Support.
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert checkup._zed_settings(home) == home / ".config" / "zed" / "settings.json"
 
 
 def test_cline_remote_without_type_is_sse(tmp_path):
