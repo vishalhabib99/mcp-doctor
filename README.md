@@ -3,12 +3,12 @@
 **Get broken tools running again.** Some popular Python command-line tools crash on a fresh install. `revive` finds a setup that works and gives you the command:
 
 ```bash
-uvx mcp-server-lint@latest revive thefuck
+uvx mcp-server-lint@latest revive shell-gpt
 ```
 
-<p align="center"><img src="docs/revive.svg" width="940" alt="mcp-doctor revive runs thefuck, which crashes because distutils is missing, then finds that it starts on Python 3.11 and prints the uv tool install command"></p>
+<p align="center"><img src="docs/revive.svg" width="940" alt="mcp-doctor revive runs shell-gpt, which crashes because the click package is missing, then finds that it starts with click added and prints the uv tool install command"></p>
 
-[How it works, and what it won't do](#revive), and [the commands for thefuck, pgcli, shell-gpt and more](https://vishalhabib99.github.io/mcp-doctor/python-tools/). It needs [uv](https://docs.astral.sh/uv).
+[How it works, and what it won't do](#revive), and [the commands for shell-gpt, pgcli, hug and more](https://vishalhabib99.github.io/mcp-doctor/python-tools/). It needs [uv](https://docs.astral.sh/uv).
 
 **Find the broken MCP servers in your AI apps, and repair them.** One command checks the servers in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Kiro, Gemini CLI, Codex, Cline, GitHub Copilot CLI and Zed:
 
@@ -99,15 +99,15 @@ It reads the configs of Claude Code and its plugins, Claude Desktop, Cursor, VS 
 
 ## Start any Python tool that crashes
 
-It works on ordinary command-line tools too, not only MCP servers. Many popular ones crash on a fresh install, often because a new Python dropped something they use:
+It works on ordinary command-line tools too, not only MCP servers. Many popular ones crash on a fresh install, often because a package is missing or a new Python dropped something they use:
 
 ```console
-$ uvx mcp-server-lint@latest revive thefuck
-Trying thefuck. This runs its --help, and may download other Python versions.
-  as is: ModuleNotFoundError: No module named 'distutils'
-WORKS  thefuck 3.32 starts with this:
+$ uvx mcp-server-lint@latest revive shell-gpt
+Trying shell-gpt. This runs its --help, and may download other Python versions.
+  as is: ModuleNotFoundError: No module named 'click'
+WORKS  shell-gpt 1.5.1 (its command is `sgpt`) starts with this:
 
-  uv tool install --python 3.11 thefuck
+  uv tool install --with click shell-gpt
 ```
 
 It reads each crash, then tries another Python, a missing package, or an older `mcp` or `fastmcp` until the tool starts. It asks before installing the tool, though the Python versions uv downloads to try it stay on your disk. It only adds packages from [a short fixed list](mcp_doctor/revive.py), since anyone can publish a package under the name of a missing module. It needs [uv](https://docs.astral.sh/uv), and it checks only that `--help` runs, so parts of an old tool may still fail. If a tool only runs on a Python that no longer gets security fixes, it says so.
