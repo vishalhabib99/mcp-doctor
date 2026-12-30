@@ -1,6 +1,13 @@
 # mcp-doctor
 
-**Evals and guardrails for AI agents and the MCP tools they call.** mcp-doctor finds what will break an agent, blocks the release, and repairs what it can. Maintainers at Google, Microsoft and IBM have merged fixes for [bugs it found](#bugs-it-found-in-projects-you-may-know). [Building a server or an agent? Start here](#building-an-mcp-server-or-an-agent).
+[![CI](https://github.com/vishalhabib99/mcp-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/vishalhabib99/mcp-doctor/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/mcp-server-lint.svg)](https://pypi.org/project/mcp-server-lint/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-mcp--doctor-blue?logo=github)](https://github.com/marketplace/actions/mcp-doctor)
+
+**Evals and guardrails for AI agents and the MCP tools they call.** mcp-doctor finds what will break an agent, blocks the release, and repairs what it can. Maintainers at Google, Microsoft and IBM have merged fixes for [bugs it found](#bugs-it-found-in-projects-you-may-know).
+
+**Start here:** [Fix my MCP servers](#checkup) · [Fix a Python tool](#revive) · [Building a server or an agent](#building-an-mcp-server-or-an-agent) · [Add it to CI](#github-action) · [Why trust it](#why-trust-the-grade)
 
 **Get broken tools running again.** Some popular Python command-line tools crash on a fresh install. `revive` finds a setup that works and gives you the command:
 
@@ -22,16 +29,11 @@ It tries each repair first, shows you the change, and asks before it edits anyth
 
 <p align="center"><img src="docs/checkup.svg" width="940" alt="mcp-doctor checkup --fix finds two MCP servers that crash on start, shows that each works with an older mcp package, asks, and repairs both"></p>
 
-**Did it get something working again? [Star this repo](https://github.com/vishalhabib99/mcp-doctor)** so the next person with the same crash can find it.
-
 *A real run on three published servers, lightly trimmed ([how it's built](docs/demo/make_checkup.py)). [What it does and doesn't touch](#checkup).*
 
-When a server fails to start, its tools can just be missing, and your agent may not tell you why. On December 23, 2026, [at least 7 of the 50 most-downloaded Python MCP servers](https://dev.to/vishalhabib99/three-mcp-server-bugs-that-break-your-agent-before-the-model-gets-a-say-58i4) failed on a fresh install. [See which ones fail now](https://vishalhabib99.github.io/mcp-doctor/fresh-installs/).
+**Did it get something working again? [Star this repo](https://github.com/vishalhabib99/mcp-doctor)** so the next person with the same crash can find it.
 
-[![CI](https://github.com/vishalhabib99/mcp-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/vishalhabib99/mcp-doctor/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/mcp-server-lint.svg)](https://pypi.org/project/mcp-server-lint/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-mcp--doctor-blue?logo=github)](https://github.com/marketplace/actions/mcp-doctor)
+When a server fails to start, its tools can just be missing, and your agent may not tell you why. On December 23, 2026, [at least 7 of the 50 most-downloaded Python MCP servers](https://dev.to/vishalhabib99/three-mcp-server-bugs-that-break-your-agent-before-the-model-gets-a-say-58i4) failed on a fresh install. [See which ones fail now](https://vishalhabib99.github.io/mcp-doctor/fresh-installs/).
 
 ## Bugs it found in projects you may know
 
@@ -61,7 +63,15 @@ An agent is only as reliable as the tools it calls, and most MCP servers ship un
 | In production | [`guard`](#guard--catch-tool-calls-that-report-success-but-didnt-work) · `guard hook` · `mcp_doctor.session` | Did that call actually work? Is a secret about to leave after a prompt injection? |
 | Anywhere | [browser](https://vishalhabib99.github.io/mcp-doctor/check/) · [issue bot](https://github.com/vishalhabib99/mcp-doctor/issues/new?template=scan-request.yml) · [plugin for Claude Code, Codex, Cursor](#plugin-for-claude-code-codex-and-cursor) | The same checks with nothing to install, or from inside your editor. |
 
-**In use:** [jupyter-mcp-server](https://github.com/datalayer/jupyter-mcp-server/pull/488) (1.4K★) runs the Action on every PR, added after its maintainer asked for it. Fixes from mcp-doctor's findings have been merged upstream in [telegram-mcp](https://github.com/chigwell/telegram-mcp/pull/266) (111 tools in one PR), [davinci-resolve-mcp](https://github.com/samuelgursky/davinci-resolve-mcp/pull/274) (shipped as its own release) and [ha-mcp](https://github.com/homeassistant-ai/ha-mcp/pull/2327) (8.7K★), and at AI/Tech companies Microsoft ([AutoGenesis](https://github.com/microsoft/AutoGenesis/pull/33), [mcp-for-beginners](https://github.com/microsoft/mcp-for-beginners/pull/1213)), Google ([mcp-security](https://github.com/google/mcp-security/pull/323)), Amazon (AWS) ([sample-aws-genai-ops-demos](https://github.com/aws-samples/sample-aws-genai-ops-demos/pull/259)), NVIDIA ([aistore](https://github.com/NVIDIA/aistore/pull/395)), Intel ([dokimi](https://github.com/intel/dokimi/pull/243)), IBM ([Qiskit/mcp-servers](https://github.com/Qiskit/mcp-servers/pull/225)), Cisco ([mcp-scanner](https://github.com/cisco-ai-defense/mcp-scanner/pull/291)), Juniper (HPE) ([junos-mcp-server](https://github.com/Juniper/junos-mcp-server/pull/35)), Elastic ([relevance-studio](https://github.com/elastic/relevance-studio/pull/47)), UiPath ([uipath-dev-python](https://github.com/UiPath/uipath-dev-python/pull/144)) and AMD Research ([intellikit](https://github.com/AMDResearch/intellikit/pull/202)); [204 merged PRs · 200 fixes in 176 outside repos](https://github.com/vishalhabib99#-proof-from-outside).
+**In use:** [jupyter-mcp-server](https://github.com/datalayer/jupyter-mcp-server/pull/488) (1.4K★) runs the Action on every PR, added after its maintainer asked for it.
+
+**Fixes merged from its findings**, besides the [table above](#bugs-it-found-in-projects-you-may-know):
+
+- **Big tech:** Microsoft ([mcp-for-beginners](https://github.com/microsoft/mcp-for-beginners/pull/1213)), Amazon (AWS) ([sample-aws-genai-ops-demos](https://github.com/aws-samples/sample-aws-genai-ops-demos/pull/259)), NVIDIA ([aistore](https://github.com/NVIDIA/aistore/pull/395)), Intel ([dokimi](https://github.com/intel/dokimi/pull/243)), IBM ([Qiskit/mcp-servers](https://github.com/Qiskit/mcp-servers/pull/225)), Cisco ([mcp-scanner](https://github.com/cisco-ai-defense/mcp-scanner/pull/291)) and AMD Research ([intellikit](https://github.com/AMDResearch/intellikit/pull/202))
+- **Enterprise software:** Juniper (HPE) ([junos-mcp-server](https://github.com/Juniper/junos-mcp-server/pull/35)), Elastic ([relevance-studio](https://github.com/elastic/relevance-studio/pull/47)) and UiPath ([uipath-dev-python](https://github.com/UiPath/uipath-dev-python/pull/144))
+- **Open source:** [ha-mcp](https://github.com/homeassistant-ai/ha-mcp/pull/2327) (8.7K★)
+
+All my outside work: [204 merged PRs · 200 fixes in 176 outside repos](https://github.com/vishalhabib99#-proof-from-outside).
 
 **Contents:** [Try it](#try-it-in-30-seconds) · [Checkup](#checkup) · [Revive](#revive) · [Slim](#slim) · [Why trust it](#why-trust-the-grade) · [Scan and fix](#lint-and-fix) · [GitHub Action](#github-action) · [pre-commit](#pre-commit-hook) · [Fuzz and verdict](#fuzz-and-verdict--launch-the-server-and-check-it) · [Guard](#guard--catch-tool-calls-that-report-success-but-didnt-work) · [Plugin](#plugin-for-claude-code-codex-and-cursor) · [What it checks](#what-it-checks) · [Security checks](#security-checks) · [Install](#install) · [Limitations](#known-limitations) · [Roadmap](#roadmap) · [Contributing](#contributing)
 
