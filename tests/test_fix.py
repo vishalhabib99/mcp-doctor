@@ -1,6 +1,8 @@
 from pathlib import Path
 from textwrap import dedent
 
+import pytest
+
 from mcp_doctor.analyzer import analyze_repo
 from mcp_doctor.fix import apply_fixes
 
@@ -789,3 +791,26 @@ def test_partial_numpy_docs_preserve_sections_and_are_idempotent(tmp_path):
     report = analyze_repo(tmp_path)
     assert not any(issue.check == "param_docs" for issue in report.tools[0].issues)
     assert apply_fixes(tmp_path, report) == []
+
+
+@pytest.mark.parametrize("entry", ["`days` : int", "**days** : int", "days / hours : int", "- days: how many"])
+def test_numpy_docs_that_already_mention_the_name_are_left_alone(tmp_path, entry):
+    path = write(tmp_path, "server.py", f'''
+        from mcp.server.fastmcp import FastMCP
+        mcp = FastMCP("weather")
+
+        @mcp.tool()
+        def run(city: str, days: int) -> str:
+            """Get the forecast.
+
+            Parameters
+            ----------
+            city : str
+                City name.
+            {entry}
+            """
+            return city
+        ''')
+    original = path.read_text(encoding="utf-8")
+    apply_fixes(tmp_path, analyze_repo(tmp_path))
+    assert path.read_text(encoding="utf-8") == original

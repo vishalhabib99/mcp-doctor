@@ -5,7 +5,8 @@ mechanically, without human judgment:
 - a missing ``Args:`` docstring section stubbed in for a tool whose params
   have *no* documentation at all (docstring or ``Field(description=...)``)
 - the undocumented params of a tool that already has a Google-style
-  ``Args:`` section or Sphinx ``:param:`` fields, added in the same style
+  ``Args:`` section, Sphinx ``:param:`` fields or a NumPy ``Parameters``
+  section, added in the same style
 - a param that defaults to ``None`` but is typed as a bare non-nullable type
   (``name: str = None``) re-typed as ``str | None``, or ``Optional[str]`` when
   the file already imports ``Optional`` from typing; inside ``Annotated[...]``
@@ -17,8 +18,8 @@ that a person didn't.
 
 Deliberately does not touch: missing/short descriptions (can't fabricate
 real intent), untyped parameters (can't infer real types), wrapping a
-function body in try/except (too invasive to do safely), or partial
-NumPy and mixed-style parameter documentation.
+function body in try/except (too invasive to do safely), or
+mixed-style parameter documentation.
 """
 
 from __future__ import annotations
@@ -333,6 +334,9 @@ def _append_numpy_fields(
     insertion = boundary
     while insertion > heading + 2 and not lines[insertion - 1].strip():
         insertion -= 1
+    section = "".join(lines[heading + 2:insertion])
+    if any(re.search(rf"\b{re.escape(a)}\b", section) for a in arg_names):
+        return False  # already mentioned in a form the analyzer can't parse, as in the Args: path
     arguments = [*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs]
     arguments.extend(arg for arg in (fn.args.vararg, fn.args.kwarg) if arg is not None)
     annotations = {arg.arg: ast.unparse(arg.annotation) for arg in arguments if arg.annotation}
