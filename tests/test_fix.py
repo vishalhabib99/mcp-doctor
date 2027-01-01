@@ -757,3 +757,35 @@ def test_a_file_that_is_not_utf8_is_left_alone(tmp_path):
     path.write_bytes(before)
     apply_fixes(tmp_path, analyze_repo(tmp_path))
     assert path.read_bytes() == before
+
+
+def test_partial_numpy_docs_preserve_sections_and_are_idempotent(tmp_path):
+    path = write(tmp_path, "server.py", '''
+        from mcp.server.fastmcp import FastMCP
+        mcp = FastMCP("weather")
+
+        @mcp.tool()
+        def run(city: str, days: int) -> str:
+            """Get the forecast.
+
+            Parameters
+            ----------
+            city : str
+                City name.
+
+            Returns
+            -------
+            str
+                The forecast.
+            """
+            return city
+        ''')
+    original = path.read_text(encoding="utf-8")
+    assert apply_fixes(tmp_path, analyze_repo(tmp_path)) == ["server.py"]
+    assert path.read_text(encoding="utf-8") == original.replace(
+        "        City name.\n",
+        "        City name.\n    days : int\n        TODO: describe this parameter.\n",
+    )
+    report = analyze_repo(tmp_path)
+    assert not any(issue.check == "param_docs" for issue in report.tools[0].issues)
+    assert apply_fixes(tmp_path, report) == []

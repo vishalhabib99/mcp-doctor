@@ -33,6 +33,8 @@ from .analyzer import (
     Report,
     ToolFinding,
     _ARGS_HEADING,
+    _NUMPY_PARAM_HEADINGS,
+    _NUMPY_UNDERLINE,
     _annotation_base_name,
     _annotation_rejects_none,
     _field_call_has_description,
@@ -312,6 +314,42 @@ def _append_sphinx_fields(
     return True
 
 
+def _append_numpy_fields(
+    lines: list[str], start: int, end: int, fn: ast.FunctionDef | ast.AsyncFunctionDef,
+    arg_names: list[str], texts: dict[str, str],
+) -> bool:
+    if not _CLOSING_QUOTE_ONLY.match(lines[end]):
+        return False
+    headings = [
+        i for i in range(start + 1, end - 1)
+        if lines[i].strip() and _NUMPY_UNDERLINE.match(lines[i + 1].strip())
+    ]
+    params = [i for i in headings if lines[i].strip().lower() in _NUMPY_PARAM_HEADINGS]
+    if len(params) != 1:
+        return False
+    heading = params[0]
+    indent = _indent_of(lines[heading])
+    boundary = next((i for i in headings if i > heading), end)
+    insertion = boundary
+    while insertion > heading + 2 and not lines[insertion - 1].strip():
+        insertion -= 1
+    arguments = [*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs]
+    arguments.extend(arg for arg in (fn.args.vararg, fn.args.kwarg) if arg is not None)
+    annotations = {arg.arg: ast.unparse(arg.annotation) for arg in arguments if arg.annotation}
+    entries = []
+    for name in arg_names:
+        prefix = "*" if fn.args.vararg and name == fn.args.vararg.arg else ""
+        if fn.args.kwarg and name == fn.args.kwarg.arg:
+            prefix = "**"
+        annotation = f" : {annotations[name]}" if name in annotations else ""
+        entries.extend([
+            f"{indent}{prefix}{name}{annotation}\n",
+            f"{indent}    {texts.get(name, _STUB_TEXT)}\n",
+        ])
+    lines[insertion:insertion] = entries
+    return True
+
+
 def _append_to_args_section(
     lines: list[str], fn: ast.FunctionDef | ast.AsyncFunctionDef, arg_names: list[str],
     texts: dict[str, str] | None = None,
@@ -325,7 +363,11 @@ def _append_to_args_section(
     end_idx = doc_expr.end_lineno - 1
     docstring = doc_expr.value.value
     if _get_numpy_documented_params(docstring):
-        return False  # don't merge NumPy sections or mixed styles
+        if _get_sphinx_documented_params(docstring) or any(
+            _ARGS_HEADING.match(line.strip()) for line in docstring.splitlines()
+        ):
+            return False
+        return _append_numpy_fields(lines, start_idx, end_idx, fn, arg_names, texts or {})
     if _get_sphinx_documented_params(docstring):
         if any(_ARGS_HEADING.match(line.strip()) for line in docstring.splitlines()):
             return False
