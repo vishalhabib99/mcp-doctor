@@ -71,7 +71,7 @@ An agent is only as reliable as the tools it calls, and most MCP servers ship un
 - **Enterprise software:** Juniper (HPE) ([junos-mcp-server](https://github.com/Juniper/junos-mcp-server/pull/35)), Elastic ([relevance-studio](https://github.com/elastic/relevance-studio/pull/47)) and UiPath ([uipath-dev-python](https://github.com/UiPath/uipath-dev-python/pull/144))
 - **Open source:** [ha-mcp](https://github.com/homeassistant-ai/ha-mcp/pull/2327) (8.7K★)
 
-All my outside work: [228 merged PRs · 219 fixes in 184 outside repos](https://github.com/vishalhabib99#-proof-from-outside).
+All my outside work: [230 merged PRs · 220 fixes in 185 outside repos](https://github.com/vishalhabib99#-proof-from-outside).
 
 **Contents:** [Try it](#try-it-in-30-seconds) · [Checkup](#checkup) · [Revive](#revive) · [Slim](#slim) · [Why trust it](#why-trust-the-grade) · [Scan and fix](#lint-and-fix) · [GitHub Action](#github-action) · [pre-commit](#pre-commit-hook) · [Fuzz and verdict](#fuzz-and-verdict--launch-the-server-and-check-it) · [Guard](#guard--catch-tool-calls-that-report-success-but-didnt-work) · [Plugin](#plugin-for-claude-code-codex-and-cursor) · [What it checks](#what-it-checks) · [Security checks](#security-checks) · [Install](#install) · [Limitations](#known-limitations) · [Roadmap](#roadmap) · [Contributing](#contributing)
 
@@ -154,7 +154,7 @@ Behind `slim` the model sees `find_tools`, `read_tool` and `call_tool` instead. 
 
 - **Recall is measured, misses are published.** A checker that can't see a tool quietly grades it as fine, so tool detection is measured against an independent count: 15,755 of 15,977 tools found across 805 real servers on 5 frameworks. Every miss is listed with its reason in [docs/coverage.md](docs/coverage.md).
 - **Breakages first, grades second.** Every report opens with what will break an agent calling the server, from checks maintainers have already acted on: an optional argument that rejects the `null` its own schema advertises (fixed by maintainers in 34 repos), stray stdout on a stdio server (6 repos), a server that won't start on a fresh install of `mcp` 2.x (21 repos). Before the fix, 17 of the 19 such bugs maintainers merged showed up this way, while the grade gave most of those repos an A. On 20 repos it had never seen, the lines checked by hand were 96% right (53 of 55 read in full, plus 16 of 16 sampled from two repos with hundreds). The grades still follow, for everything else.
-- **150 of its own bugs found and fixed after release** by running it on real servers, up to the 93.2k★ official `modelcontextprotocol/servers` monorepo; a fix ships only when a before/after run on 180+ real repos changes nothing it shouldn't. [The log](docs/dogfooding.md) · [how 69 of them got through](docs/postmortem-69-bugs.md).
+- **150 of its own bugs found and fixed after release** by running it on real servers, up to the 93.4k★ official `modelcontextprotocol/servers` monorepo; a fix ships only when a before/after run on 180+ real repos changes nothing it shouldn't. [The log](docs/dogfooding.md) · [how 69 of them got through](docs/postmortem-69-bugs.md).
 - **Maintainers act on its reports:** fixes merged upstream, among them [ha-mcp](https://github.com/homeassistant-ai/ha-mcp/pull/2327), [telegram-mcp](https://github.com/chigwell/telegram-mcp/pull/266) (111 tools fixed in one PR) and [davinci-resolve-mcp](https://github.com/samuelgursky/davinci-resolve-mcp/pull/274) (shipped as its own release).
 - **Quality and security are graded separately,** so a well-documented A can't hide a security gap. Every audited repo is on the [leaderboard](https://vishalhabib99.github.io/mcp-doctor/) with a dated badge you can add to your README, and re-scans show ▲/▼ drift.
 - **What the first outside users hit, and what changed because of it:** [docs/what-users-taught-me.md](docs/what-users-taught-me.md).
@@ -187,7 +187,7 @@ When none are found it says so, and names what it looked for: `No known agent-br
 
 ![mcp-doctor scanning homeassistant-ai/ha-mcp: Quality 96% Grade A, Security 98% Grade A, 88 tools found](docs/demo.png)
 
-*A live scan of [`homeassistant-ai/ha-mcp`](https://github.com/homeassistant-ai/ha-mcp) (5.4k★).* The bundled examples, before and after:
+*A live scan of [`homeassistant-ai/ha-mcp`](https://github.com/homeassistant-ai/ha-mcp) (8.7k★).* The bundled examples, before and after:
 
 ```
 $ mcp-doctor examples/bad_server
@@ -539,7 +539,7 @@ Then ask "check my MCP server". The skill also kicks in when you've just written
 
 **Fixing someone else's server: `fix-upstream`.** In a local clone of a third-party MCP server, call the `fix-upstream` skill (`/mcp-doctor:fix-upstream` in Claude Code), or ask the agent to "draft a PR for this finding". It turns a null-default finding into a pull-request draft a maintainer can merge: it first checks for an existing issue or PR and the repo's contribution rules, skips fixtures, examples and unregistered functions, writes a regression test that fails before the fix and passes after, and runs the repo's own tests before and after. It stops at a local branch plus a PR description in the repo's template. It never pushes or posts; you review and send. Patches over ~30 parameters become an issue draft instead. On the code from before 15 merged upstream null-default fixes, it changed the same parameters the maintainers merged in all 15 ([v1.19.0 release notes](https://github.com/vishalhabib99/mcp-doctor/releases/tag/v1.19.0)).
 
-**See it in production:** [Agentic AI – AI Agents Fix Factory](https://vishalhabib99.github.io/ai-product-manager-playbook/fix-factory/) shows the full agent pipeline that `fix-upstream` and mcp-doctor scans run inside: 8 stages, the human checkpoints, the kill rule, and 228 merged PRs across 184 outside repos. Also on [LinkedIn](https://www.linkedin.com/pulse/agentic-ai-agents-fix-factory-141-merged-prs-across-127-vishal-habib-zoi0c/).
+**See it in production:** [Agentic AI – AI Agents Fix Factory](https://vishalhabib99.github.io/ai-product-manager-playbook/fix-factory/) shows the full agent pipeline that `fix-upstream` and mcp-doctor scans run inside: 8 stages, the human checkpoints, the kill rule, and 230 merged PRs across 185 outside repos. Also on [LinkedIn](https://www.linkedin.com/pulse/agentic-ai-agents-fix-factory-141-merged-prs-across-127-vishal-habib-zoi0c/).
 
 Security findings are explained, not silently rewritten. The plugin lives in [`plugin/`](plugin/) and has an eval suite in [`plugin-evals/`](plugin-evals/): it checks when the skill should and shouldn't fire, that it reports the real grades, and that it doesn't "fix" a clean server or write tool descriptions the code doesn't back up.
 
